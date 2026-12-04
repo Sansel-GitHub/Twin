@@ -1,0 +1,49 @@
+# 模块清单 —— 后台配置页与维护员知识库的共同依据（PRD 第三节第 8 条）
+project: twin
+version: 0.1.0
+modules:
+  - id: config
+    purpose: 环境配置与目录布局
+    entry: twin/config.py
+    config_keys: [TWIN_DATA_DIR, TWIN_DB_URL, TWIN_QDRANT_PATH, TWIN_GATEWAY_BASE_URL, TWIN_GATEWAY_API_KEY, TWIN_LOCAL_CHAT_MODEL, TWIN_LOCAL_EMBED_MODEL, TWIN_CLOUD_CHAT_MODEL, FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_VERIFICATION_TOKEN]
+    depends: []
+  - id: db
+    purpose: SQLite 引擎与建表
+    entry: twin/db.py
+    config_keys: [TWIN_DB_URL]
+    depends: [config]
+  - id: models
+    purpose: Task / Item / ModelRoute 数据模型
+    entry: twin/models.py
+    config_keys: []
+    depends: [db]
+  - id: events
+    purpose: 进程内事件总线（回调 + SSE 队列）
+    entry: twin/events.py
+    config_keys: []
+    depends: []
+  - id: tasks
+    purpose: 任务状态机（queued/running/succeeded/failed/retrying）
+    entry: twin/tasks.py
+    config_keys: []
+    depends: [models, events]
+  - id: gateway
+    purpose: OpenAI 兼容网关客户端（chat / embeddings / models）
+    entry: twin/gateway.py
+    config_keys: [TWIN_GATEWAY_BASE_URL, TWIN_GATEWAY_API_KEY]
+    depends: [config]
+  - id: knowledge
+    purpose: Qdrant 四命名空间（me/books/method/benchmark）
+    entry: twin/knowledge.py
+    config_keys: [TWIN_QDRANT_PATH, TWIN_LOCAL_EMBED_MODEL]
+    depends: [gateway]
+  - id: api
+    purpose: HTTP 接口（健康、任务、路由、事件、飞书）
+    entry: twin/api
+    config_keys: [FEISHU_VERIFICATION_TOKEN]
+    depends: [tasks, gateway, knowledge]
+  - id: main
+    purpose: 应用装配与启动/关闭生命周期
+    entry: twin/main.py
+    config_keys: []
+    depends: [api]
