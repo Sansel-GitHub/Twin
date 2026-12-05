@@ -32,7 +32,21 @@ uvicorn twin.main:app --host 127.0.0.1 --port 2345
 - 事件流（SSE）：`GET http://127.0.0.1:2345/api/events`
 - 飞书录音进度：`GET http://127.0.0.1:2345/feishu/inbox`
 
-实际接入飞书需要自建应用和本机 Whisper 模型。按 [P0 飞书录音联调](docs/feishu-recordings.md) 配置长连接，注册本地转写工具并完成手机验收。
+## 飞书机器人
+
+按 [P0 飞书录音联调](docs/feishu-recordings.md) 创建自建应用、配好 `.env` 并开启长连接；转写走本机 infomcp（SenseVoice / Paraformer），不依赖 Whisper。
+
+| 你发 | 它做什么 |
+|---|---|
+| 纯文字 | 本地模型对话（`TWIN_LOCAL_CHAT_MODEL`，默认 `qwen3-4b-instruct-2507`），带最近 8 轮上下文 |
+| `/新对话`（也认 `/清空`、`/reset`、`新对话`） | 清空上下文，之后从新对话开始 |
+| `/帮助`（也认 `/help`） | 回一份当前能力清单 |
+| `#记 内容` 或 `记：内容` | 只入库成语料，不回复 |
+| 图片（照片或图片文件） | OCR 提取文字，直接把文字回在消息下 |
+| 视频链接（B站/YouTube/抖音，含分享卡片） | 下载 + 转写 + 回传带时间戳逐字稿 |
+| 录音/音频文件 | 转写 + 回传逐字稿 |
+
+服务由 launchd 托管（开机自启、崩溃重启），内存与运维说明见 [运行与运维](docs/ops.md)。
 
 ## 网关与迁移到 Mac mini
 
