@@ -119,3 +119,27 @@ def test_feishu_record_prefix_still_ingests(client, settings):
     tasks = client.get("/api/tasks").json()
     assert len([task for task in tasks if task["type"] == "ingest"]) == 1
     assert len([task for task in tasks if task["type"] == "feishu.chat"]) == 0
+
+
+def test_feishu_reset_command_creates_reset_task(client, settings):
+    settings.feishu_verification_token = "callback-token"
+    settings.feishu_owner_open_id = "ou_owner"
+    payload = _feishu_text_payload("om_reset", "/新对话")
+
+    assert client.post("/feishu/events", json=payload).status_code == 200
+
+    tasks = client.get("/api/tasks").json()
+    assert len([task for task in tasks if task["type"] == "feishu.chat.reset"]) == 1
+    assert len([task for task in tasks if task["type"] == "feishu.chat"]) == 0
+
+
+def test_feishu_help_command_creates_help_stage(client, settings):
+    settings.feishu_verification_token = "callback-token"
+    settings.feishu_owner_open_id = "ou_owner"
+    payload = _feishu_text_payload("om_help", "/帮助")
+
+    assert client.post("/feishu/events", json=payload).status_code == 200
+
+    tasks = client.get("/api/tasks").json()
+    help_tasks = [task for task in tasks if task["type"] == "feishu.chat" and task["stage"] == "help"]
+    assert len(help_tasks) == 1

@@ -12,10 +12,23 @@ RECORDING_TASK = "feishu.recording"
 LINK_TASK = "feishu.link"
 IMAGE_TASK = "feishu.image"
 CHAT_TASK = "feishu.chat"
+CHAT_RESET_TASK = "feishu.chat.reset"
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".heic", ".tiff", ".tif", ".bmp", ".gif"}
 MEDIA_SUFFIXES = {".m4a", ".mp3", ".wav", ".aac", ".flac", ".ogg", ".opus", ".amr", ".mp4", ".mov", ".webm", ".mkv"}
 RESOURCE_KEY = re.compile(r"[a-zA-Z0-9_-]{1,180}")
 URL_PATTERN = re.compile(r"https?://[^\s\u3000<>\"'）)】]+")
+
+
+RESET_COMMANDS = {"/新对话", "/清空", "/重置", "/reset", "/new", "/clear", "新对话", "清空上下文"}
+HELP_COMMANDS = {"/帮助", "/help", "/?"}
+
+
+def is_reset_command(text: str) -> bool:
+    return (text or "").strip() in RESET_COMMANDS
+
+
+def is_help_command(text: str) -> bool:
+    return (text or "").strip() in HELP_COMMANDS
 
 
 def is_record_command(text: str) -> bool:
@@ -94,6 +107,13 @@ def build_task(session: Session, task_id: str, message_id: str, kind: str, conte
             return Task(id=task_id, type=LINK_TASK, stage="acknowledge", title="飞书链接转写",
                         input_json=json.dumps({"message_id": message_id, "url": url,
                                                "text": text[:500]}, ensure_ascii=False))
+        if kind == "text" and is_help_command(text):
+            return Task(id=task_id, type=CHAT_TASK, stage="help", title="飞书指令帮助",
+                        input_json=json.dumps({"message_id": message_id, "text": text},
+                                              ensure_ascii=False))
+        if kind == "text" and is_reset_command(text):
+            return Task(id=task_id, type=CHAT_RESET_TASK, stage="reset", title="飞书对话重置",
+                        input_json=json.dumps({"message_id": message_id}, ensure_ascii=False))
         if kind == "text" and is_record_command(text):
             item = Item(kind="thought", namespace="me", title=text[:60], source="feishu",
                         meta_json=json.dumps({"text": text, "message_id": message_id}, ensure_ascii=False))

@@ -11,7 +11,7 @@ import httpx
 from sqlalchemy import select, update
 
 from twin.feishu.client import FeishuClient, FeishuError, MAX_RECORDING_BYTES
-from twin.feishu.inbox import CHAT_TASK, IMAGE_TASK, LINK_TASK, RECORDING_TASK
+from twin.feishu.inbox import CHAT_RESET_TASK, CHAT_TASK, IMAGE_TASK, LINK_TASK, RECORDING_TASK
 from twin.models import Task
 from twin.tools.registry import ToolError, ToolNotFound
 from twin.tools.service import ToolService
@@ -24,6 +24,14 @@ class RecordingWorkflow:
     SYSTEM_PROMPT = ("你是 Twin，用户的数字分身助手。用简体中文直接回答，具体、不啰嗦；"
                      "不确定就说不确定。可以帮用户梳理想法、起草内容、解释概念。")
     MAX_REPLY_CHARS = 2500
+    HELP_TEXT = ("我现在能做的：\n"
+                 "• 直接说话 → 本地模型对话（离线，不花 token）\n"
+                 "• 发图片 → 提取文字\n"
+                 "• 发视频链接（B站/YouTube/抖音）→ 下载并转写\n"
+                 "• 发录音/音频文件 → 转写\n"
+                 "• /新对话 或 新对话 → 清空上下文，重新开始\n"
+                 "• #记 内容 → 存成语料（只入库，不回复）\n"
+                 "• /帮助 → 再看这份说明")
 
     def __init__(self, data_dir: Path, tools: ToolService, client: FeishuClient):
         self.gateway = None
@@ -47,7 +55,7 @@ class RecordingWorkflow:
                 yield
                 return
             with self.sessions() as session:
-                session.execute(update(Task).where(Task.type.in_((RECORDING_TASK, LINK_TASK, IMAGE_TASK, CHAT_TASK)),
+                session.execute(update(Task).where(Task.type.in_((RECORDING_TASK, LINK_TASK, IMAGE_TASK, CHAT_TASK, CHAT_RESET_TASK)),
                                                    Task.status == "running").values(status="retrying"))
                 session.commit()
             loop = asyncio.create_task(self._serve(), name="twin-feishu-recordings")
@@ -66,7 +74,7 @@ class RecordingWorkflow:
                 if len(active) < ACTIVE_LIMIT:
                     with self.sessions() as session:
                         queued = session.scalars(select(Task).where(
-                            Task.type.in_((RECORDING_TASK, LINK_TASK, IMAGE_TASK, CHAT_TASK)), Task.status.in_(("queued", "retrying")),
+                            Task.type.in_((RECORDING_TASK, LINK_TASK, IMAGE_TASK, CHAT_TASK, CHAT_RESET_TASK)), Task.status.in_(("queued", "retrying")),
                         ).order_by(Task.created_at, Task.id).limit(ACTIVE_LIMIT - len(active))).all()
                         for task in queued:
                             await self.tasks.transition(session, task, "running")
@@ -102,6 +110,23 @@ class RecordingWorkflow:
         info = json.loads(task.input_json)
         data = json.loads(task.output_json)
         message_id = info["message_id"]
+        if task.type == CHAT_RESET_TASK:
+            await self.client.reply(info["message_id"], reply_uuid(task.id, "reset"), "text",
+                                    {"text": "好，上下文已清空，我们重新开始。\n"
+                                             "发「/帮助」可以看我现在能做什么。"})
+            with self.sessions() as session:
+                current = session.get(Task, task.id)
+                await self.tasks.transition(session, current, "succeeded", stage="done", output={})
+            return
+
+        if task.type == CHAT_TASK and task.stage == "help":
+            await self.client.reply(info["message_id"], reply_uuid(task.id, "help"), "text",
+                                    {"text": self.HELP_TEXT})
+            with self.sessions() as session:
+                current = session.get(Task, task.id)
+                await self.tasks.transition(session, current, "succeeded", stage="done", output={})
+            return
+
         if task.type == CHAT_TASK:
             await self._chat(task, info)
             return
@@ -222,8 +247,12 @@ class RecordingWorkflow:
     def _chat_history(self, limit: int = 8):
         """最近几轮飞书对话，给模型一点上下文。"""
         with self.sessions() as session:
-            rows = session.scalars(select(Task).where(Task.type == CHAT_TASK, Task.status == "succeeded")
-                                   .order_by(Task.created_at.desc()).limit(limit)).all()
+            reset = session.scalars(select(Task).where(Task.type == CHAT_RESET_TASK)
+                                    .order_by(Task.created_at.desc()).limit(1)).first()
+            query = select(Task).where(Task.type == CHAT_TASK, Task.status == "succeeded")
+            if reset is not None:
+                query = query.where(Task.created_at > reset.created_at)
+            rows = session.scalars(query.order_by(Task.created_at.desc()).limit(limit)).all()
         messages = []
         for row in reversed(rows):
             try:
