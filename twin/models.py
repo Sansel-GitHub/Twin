@@ -31,9 +31,12 @@ class Task(Base):
 
 
 class Item(Base):
+    """一篇语料文档（PRD v0.3 的 corpus_doc）。"""
+
     __tablename__ = "items"
 
     id = Column(String(32), primary_key=True, default=_uuid)
+    # kind = 性质（story / stance / fact），namespace = 来源（me / books / method / benchmark）
     kind = Column(String(20), nullable=False, index=True)
     namespace = Column(String(20), nullable=False, default="me", index=True)
     title = Column(String(300), nullable=False, default="")
@@ -42,9 +45,26 @@ class Item(Base):
     content_path = Column(String(500), nullable=False, default="")
     # received → parsed → cleaned → tagged → embedded → indexed
     status = Column(String(20), nullable=False, default="received", index=True)
+    content_hash = Column(String(64), nullable=False, default="", index=True)
     meta_json = Column(Text, nullable=False, default="{}")
     created_at = Column(DateTime, nullable=False, default=_now)
     updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+
+
+class Chunk(Base):
+    """文档切出来的一块（PRD v0.3 的 corpus_chunk）。"""
+
+    __tablename__ = "chunks"
+
+    id = Column(String(32), primary_key=True, default=_uuid)
+    item_id = Column(String(32), nullable=False, index=True)
+    ordinal = Column(Integer, nullable=False, default=0)
+    text = Column(Text, nullable=False, default="")
+    content_hash = Column(String(64), nullable=False, default="", index=True)
+    char_count = Column(Integer, nullable=False, default=0)
+    embedding_model = Column(String(100), nullable=False, default="")
+    point_id = Column(String(64), nullable=False, default="", index=True)
+    created_at = Column(DateTime, nullable=False, default=_now)
 
 
 class ModelRoute(Base):
@@ -82,3 +102,44 @@ class GatewayFeature(Base):
     tool_id = Column(String(90), nullable=True)
     system_prompt = Column(Text, nullable=False, default="")
     enabled = Column(Boolean, nullable=False, default=True)
+
+
+class StructureCard(Base):
+    """对标拆解出的结构卡（PRD v0.3 §7.2）。没有 metrics 的卡不能进 active。"""
+
+    __tablename__ = "structure_cards"
+
+    id = Column(String(32), primary_key=True, default=_uuid)
+    slug = Column(String(60), nullable=False, unique=True, index=True)
+    name = Column(String(120), nullable=False, default="")
+    source_kind = Column(String(20), nullable=False, default="own")
+    platform = Column(String(20), nullable=False, default="douyin")
+    duration_sec = Column(Integer, nullable=False, default=90)
+    word_count = Column(Integer, nullable=False, default=450)
+    hook_type = Column(String(40), nullable=False, default="")
+    hook_text = Column(Text, nullable=False, default="")
+    beats = Column(Integer, nullable=False, default=5)
+    evidence_types = Column(Text, nullable=False, default="[]")
+    ending_type = Column(String(40), nullable=False, default="")
+    metrics_json = Column(Text, nullable=False, default="{}")
+    hypothesis = Column(Text, nullable=False, default="")
+    # candidate | active | retired
+    status = Column(String(16), nullable=False, default="candidate")
+    created_at = Column(DateTime, nullable=False, default=_now)
+
+
+class Brief(Base):
+    """一次写作简报（PRD v0.3 §5.2）。"""
+
+    __tablename__ = "briefs"
+
+    id = Column(String(32), primary_key=True, default=_uuid)
+    topic = Column(String(300), nullable=False, default="")
+    goal_level = Column(String(16), nullable=False, default="trust")
+    platform = Column(String(20), nullable=False, default="douyin")
+    card_id = Column(String(32), nullable=False, default="", index=True)
+    stance_ids = Column(Text, nullable=False, default="[]")
+    evidence_count = Column(Integer, nullable=False, default=0)
+    content = Column(Text, nullable=False, default="")
+    path = Column(String(500), nullable=False, default="")
+    created_at = Column(DateTime, nullable=False, default=_now)

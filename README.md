@@ -42,6 +42,62 @@ uvicorn twin.main:app --host 127.0.0.1 --port 2345
 
 更细的配置、验证和迁移边界见 [内置模型网关](docs/model-gateway.md)。
 
+## 语料（P0）
+
+目录即标签：一级目录名决定「来源 + 性质」，不需要填表单。
+
+```bash
+# 先看计划：只扫描，不写库、不调模型
+python -m twin.corpus import ~/Desktop/语料实验 --dry-run
+
+# 正式导入：清洗 → 分块 → 本地向量化 → SQLite + Qdrant
+python -m twin.corpus import ~/Desktop/语料实验
+
+# 按来源/性质统计，缺哪层一眼可见
+python -m twin.corpus stats
+
+# 语义检索，可限定来源与性质
+python -m twin.corpus search "护城河" --source me --kind story --limit 3
+```
+
+目录映射（见 `twin/corpus/importer.py` 的 `LAYOUT`）：
+
+| 目录名 | 来源 | 性质 |
+|---|---|---|
+| `我的判断` / `判断` | `me` | `stance` |
+| `我的故事` / `故事` / `随笔` | `me` | `story` |
+| `品牌通识口播稿` / `口播` | `me` | `fact` |
+| `品牌建构书籍卡片` / `方法论` | `method` | `fact` |
+| `划线` / `读书` | `books` | `fact` |
+| `对标` / `benchmark` | `benchmark` | `fact` |
+
+含「客户 / 报价 / 私密 / 未公开 / 合同」的路径默认标记为 `local`，不参与任何云端调用。
+
+导入是幂等的：同一份内容重复导入只会报「跳过重复文档」。向量化只走本地模型服务，全程不出网。
+
+## 写作简报（P1）
+
+Twin 不写稿，它装配一份简报，交给云端 agent 写。简报内容：任务、人格档案、
+我的历史立场（防自相矛盾）、带编号的可用证据、结构卡的硬约束、红线。
+
+```bash
+# 装配一份简报（自动落盘到 data/briefs/）
+python -m twin.brief "咨询为什么贵" --goal trust
+
+# 目标层级：reach 拉新 / trust 信任 / convert 转化
+python -m twin.brief "定位要不要一直改" --goal reach --stances 2
+
+# 看结构卡
+python -m twin.brief --cards
+```
+
+两条硬规则：
+
+- **库里没有相关判断时，简报会直接告警，不会拿不相干的判断充数。**
+- **`benchmark` 的任何片段都不会进入简报**，这条由测试兜住（`tests/test_brief.py`）。
+
+人格档案是配置不是语料，首次运行会生成 `data/profile.md`，直接改那个文件。
+
 ## 本地工具
 
 ```bash
