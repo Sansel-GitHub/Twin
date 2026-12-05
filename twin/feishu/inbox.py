@@ -11,6 +11,7 @@ from twin.models import Item, Task
 RECORDING_TASK = "feishu.recording"
 LINK_TASK = "feishu.link"
 IMAGE_TASK = "feishu.image"
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".heic", ".tiff", ".tif", ".bmp", ".gif"}
 MEDIA_SUFFIXES = {".m4a", ".mp3", ".wav", ".aac", ".flac", ".ogg", ".opus", ".amr", ".mp4", ".mov", ".webm", ".mkv"}
 RESOURCE_KEY = re.compile(r"[a-zA-Z0-9_-]{1,180}")
 URL_PATTERN = re.compile(r"https?://[^\s\u3000<>\"'）)】]+")
@@ -100,8 +101,9 @@ def build_task(session: Session, task_id: str, message_id: str, kind: str, conte
         if not isinstance(image_key, str) or not RESOURCE_KEY.fullmatch(image_key):
             return None
         return Task(id=task_id, type=IMAGE_TASK, stage="acknowledge", title="飞书图片转文字",
-                    input_json=json.dumps({"message_id": message_id, "image_key": image_key,
-                                           "filename": "image.png"}, ensure_ascii=False))
+                    input_json=json.dumps({"message_id": message_id, "resource_key": image_key,
+                                           "resource_kind": "image", "filename": "image.png"},
+                                          ensure_ascii=False))
 
     if kind not in {"file", "audio", "media"}:
         return None
@@ -110,6 +112,11 @@ def build_task(session: Session, task_id: str, message_id: str, kind: str, conte
         return None
     filename = content.get("file_name")
     suffix = Path(filename).suffix.lower() if isinstance(filename, str) else ""
+    if suffix in IMAGE_SUFFIXES:
+        return Task(id=task_id, type=IMAGE_TASK, stage="acknowledge", title="飞书图片转文字",
+                    input_json=json.dumps({"message_id": message_id, "resource_key": file_key,
+                                           "resource_kind": "file", "filename": f"image{suffix}"},
+                                          ensure_ascii=False))
     if suffix not in MEDIA_SUFFIXES:
         if kind == "file":
             return None

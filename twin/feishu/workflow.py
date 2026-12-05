@@ -112,7 +112,8 @@ class RecordingWorkflow:
             try:
                 self.tools.artifacts.path(task.id)
             except ToolNotFound:
-                async with self.client.download(message_id, info["image_key"], kind="image") as chunks:
+                async with self.client.download(message_id, info["resource_key"],
+                                                kind=info.get("resource_kind", "image")) as chunks:
                     await self.tools.artifacts.upload(info["filename"], chunks, artifact_id=task.id,
                                                       max_bytes=MAX_RECORDING_BYTES)
             data["source_artifact_id"] = task.id
