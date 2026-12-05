@@ -11,7 +11,7 @@ import httpx
 from sqlalchemy import select, update
 
 from twin.feishu.client import FeishuClient, FeishuError, MAX_RECORDING_BYTES
-from twin.feishu.inbox import IMAGE_TASK, LINK_TASK, RECORDING_TASK
+from twin.feishu.inbox import CHAT_TASK, IMAGE_TASK, LINK_TASK, RECORDING_TASK
 from twin.models import Task
 from twin.tools.registry import ToolError, ToolNotFound
 from twin.tools.service import ToolService
@@ -21,7 +21,13 @@ ACTIVE_LIMIT = 4
 
 
 class RecordingWorkflow:
+    SYSTEM_PROMPT = ("你是 Twin，用户的数字分身助手。用简体中文直接回答，具体、不啰嗦；"
+                     "不确定就说不确定。可以帮用户梳理想法、起草内容、解释概念。")
+    MAX_REPLY_CHARS = 2500
+
     def __init__(self, data_dir: Path, tools: ToolService, client: FeishuClient):
+        self.gateway = None
+        self.chat_model = "qwen3-4b-instruct-2507"
         self.lock_path = data_dir / ".feishu-recordings.lock"
         self.tools = tools
         self.client = client
@@ -41,8 +47,8 @@ class RecordingWorkflow:
                 yield
                 return
             with self.sessions() as session:
-                session.execute(update(Task).where(Task.type == RECORDING_TASK, Task.status == "running")
-                                .values(status="retrying"))
+                session.execute(update(Task).where(Task.type.in_((RECORDING_TASK, LINK_TASK, IMAGE_TASK, CHAT_TASK)),
+                                                   Task.status == "running").values(status="retrying"))
                 session.commit()
             loop = asyncio.create_task(self._serve(), name="twin-feishu-recordings")
             try:
@@ -60,7 +66,7 @@ class RecordingWorkflow:
                 if len(active) < ACTIVE_LIMIT:
                     with self.sessions() as session:
                         queued = session.scalars(select(Task).where(
-                            Task.type.in_((RECORDING_TASK, LINK_TASK, IMAGE_TASK)), Task.status.in_(("queued", "retrying")),
+                            Task.type.in_((RECORDING_TASK, LINK_TASK, IMAGE_TASK, CHAT_TASK)), Task.status.in_(("queued", "retrying")),
                         ).order_by(Task.created_at, Task.id).limit(ACTIVE_LIMIT - len(active))).all()
                         for task in queued:
                             await self.tasks.transition(session, task, "running")
@@ -88,7 +94,7 @@ class RecordingWorkflow:
         payload = json.loads(task.input_json)
         try:
             await self.client.reply(payload["message_id"], reply_uuid(task.id, f"failure-{task.attempts}"), "text",
-                                    {"text": f"录音处理失败。{error[:300]}\nTwin 任务：{task.id}"})
+                                    {"text": f"处理失败。{error[:300]}\nTwin 任务：{task.id}"})
         except (FeishuError, httpx.HTTPError):
             logger.warning("could not send recording failure reply for %s", task.id)
 
@@ -96,6 +102,10 @@ class RecordingWorkflow:
         info = json.loads(task.input_json)
         data = json.loads(task.output_json)
         message_id = info["message_id"]
+        if task.type == CHAT_TASK:
+            await self._chat(task, info)
+            return
+
         is_link = task.type == LINK_TASK
         is_image = task.type == IMAGE_TASK
         if task.stage == "acknowledge":
@@ -208,6 +218,58 @@ class RecordingWorkflow:
             await asyncio.sleep(0.25)
 
 
+
+    def _chat_history(self, limit: int = 8):
+        """最近几轮飞书对话，给模型一点上下文。"""
+        with self.sessions() as session:
+            rows = session.scalars(select(Task).where(Task.type == CHAT_TASK, Task.status == "succeeded")
+                                   .order_by(Task.created_at.desc()).limit(limit)).all()
+        messages = []
+        for row in reversed(rows):
+            try:
+                question = json.loads(row.input_json).get("text", "")
+                answer = json.loads(row.output_json).get("reply", "")
+            except (ValueError, TypeError):
+                continue
+            if question:
+                messages.append({"role": "user", "content": question})
+            if answer:
+                messages.append({"role": "assistant", "content": answer})
+        return messages
+
+    @classmethod
+    def _split_reply(cls, text: str):
+        chunks, current = [], ""
+        for line in text.splitlines(True):
+            if current and len(current) + len(line) > cls.MAX_REPLY_CHARS:
+                chunks.append(current.rstrip())
+                current = line
+            else:
+                current += line
+        if current.strip():
+            chunks.append(current.rstrip())
+        return chunks or [text[:cls.MAX_REPLY_CHARS]]
+
+    async def _chat(self, task: Task, info: dict) -> None:
+        if self.gateway is None:
+            raise ToolError("对话功能未启用：没有可用的模型网关。")
+        messages = [{"role": "system", "content": self.SYSTEM_PROMPT}]
+        messages.extend(self._chat_history())
+        messages.append({"role": "user", "content": info["text"]})
+        data = await self.gateway.chat(self.chat_model, messages, temperature=0.7, max_tokens=900)
+        try:
+            reply = (data["choices"][0]["message"]["content"] or "").strip()
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ToolError("模型返回格式异常，请稍后重试。") from exc
+        if not reply:
+            raise ToolError("模型没有返回内容，请再试一次。")
+        for index, chunk in enumerate(self._split_reply(reply)):
+            await self.client.reply(info["message_id"], reply_uuid(task.id, f"chat-{index}"),
+                                    "text", {"text": chunk})
+        with self.sessions() as session:
+            current = session.get(Task, task.id)
+            await self.tasks.transition(session, current, "succeeded", stage="done",
+                                        output={"reply": reply})
 
     async def _image_task(self, parent: Task, artifact_id: str) -> Task:
         with self.sessions() as session:

@@ -11,10 +11,17 @@ from twin.models import Item, Task
 RECORDING_TASK = "feishu.recording"
 LINK_TASK = "feishu.link"
 IMAGE_TASK = "feishu.image"
+CHAT_TASK = "feishu.chat"
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".heic", ".tiff", ".tif", ".bmp", ".gif"}
 MEDIA_SUFFIXES = {".m4a", ".mp3", ".wav", ".aac", ".flac", ".ogg", ".opus", ".amr", ".mp4", ".mov", ".webm", ".mkv"}
 RESOURCE_KEY = re.compile(r"[a-zA-Z0-9_-]{1,180}")
 URL_PATTERN = re.compile(r"https?://[^\s\u3000<>\"'）)】]+")
+
+
+def is_record_command(text: str) -> bool:
+    """以 #记 / 记： 开头才当"投喂想法"入库，其它文本都当作对话。"""
+    head = (text or "").strip()[:3]
+    return head.startswith("#记") or head.startswith("记：") or head.startswith("记:")
 
 
 def extract_url(text: str) -> str:
@@ -87,14 +94,16 @@ def build_task(session: Session, task_id: str, message_id: str, kind: str, conte
             return Task(id=task_id, type=LINK_TASK, stage="acknowledge", title="飞书链接转写",
                         input_json=json.dumps({"message_id": message_id, "url": url,
                                                "text": text[:500]}, ensure_ascii=False))
-        if kind == "text":
+        if kind == "text" and is_record_command(text):
             item = Item(kind="thought", namespace="me", title=text[:60], source="feishu",
                         meta_json=json.dumps({"text": text, "message_id": message_id}, ensure_ascii=False))
             session.add(item)
             session.flush()
             return Task(id=task_id, type="ingest", stage="received", title="飞书文本投喂",
                         input_json=json.dumps({"item_id": item.id, "source": "feishu"}))
-        return None
+        return Task(id=task_id, type=CHAT_TASK, stage="chat", title="飞书对话",
+                    input_json=json.dumps({"message_id": message_id, "text": text.strip()[:4000]},
+                                          ensure_ascii=False))
 
     if kind == "image":
         image_key = content.get("image_key")

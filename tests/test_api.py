@@ -1,3 +1,4 @@
+import json
 def test_health(client):
     response = client.get("/healthz")
     assert response.status_code == 200
@@ -78,25 +79,43 @@ def test_feishu_url_verification(client, settings):
     assert response.json() == {"challenge": "abc"}
 
 
-def test_feishu_message_creates_task(client, settings):
-    settings.feishu_verification_token = "callback-token"
-    settings.feishu_owner_open_id = "ou_owner"
-    payload = {
+def _feishu_text_payload(message_id: str, text: str) -> dict:
+    return {
         "schema": "2.0",
         "header": {"event_type": "im.message.receive_v1", "token": "callback-token"},
         "event": {
             "sender": {"sender_type": "user", "sender_id": {"open_id": "ou_owner"}},
             "message": {
-                "message_id": "om_text",
+                "message_id": message_id,
                 "chat_type": "p2p",
                 "message_type": "text",
-                "content": '{"text": "今天想到一个观点：品牌是信任的容器"}',
-            }
+                "content": json.dumps({"text": text}, ensure_ascii=False),
+            },
         },
     }
+
+
+def test_feishu_plain_text_creates_chat_task(client, settings):
+    settings.feishu_verification_token = "callback-token"
+    settings.feishu_owner_open_id = "ou_owner"
+    payload = _feishu_text_payload("om_chat", "帮我想三个关于品牌的选题")
+
     response = client.post("/feishu/events", json=payload)
     assert response.status_code == 200
     assert client.post("/feishu/events", json=payload).status_code == 200
 
     tasks = client.get("/api/tasks").json()
+    assert len([task for task in tasks if task["type"] == "feishu.chat"]) == 1
+    assert len([task for task in tasks if task["type"] == "ingest"]) == 0
+
+
+def test_feishu_record_prefix_still_ingests(client, settings):
+    settings.feishu_verification_token = "callback-token"
+    settings.feishu_owner_open_id = "ou_owner"
+    payload = _feishu_text_payload("om_record", "#记 今天想到一个观点：品牌是信任的容器")
+
+    assert client.post("/feishu/events", json=payload).status_code == 200
+
+    tasks = client.get("/api/tasks").json()
     assert len([task for task in tasks if task["type"] == "ingest"]) == 1
+    assert len([task for task in tasks if task["type"] == "feishu.chat"]) == 0

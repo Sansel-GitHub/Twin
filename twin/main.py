@@ -92,6 +92,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     else:
         app.state.model_gateway = None
         app.state.gateway = GatewayClient(settings.gateway_base_url, settings.gateway_api_key)
+    app.state.recordings.gateway = app.state.gateway
+    app.state.recordings.chat_model = settings.local_chat_model
     app.state.knowledge = KnowledgeStore(
         settings.qdrant_path, settings.qdrant_enabled
     )
