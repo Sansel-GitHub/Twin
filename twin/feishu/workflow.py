@@ -11,7 +11,7 @@ import httpx
 from sqlalchemy import select, update
 
 from twin.feishu.client import FeishuClient, FeishuError, MAX_RECORDING_BYTES
-from twin.feishu.inbox import LINK_TASK, RECORDING_TASK
+from twin.feishu.inbox import IMAGE_TASK, LINK_TASK, RECORDING_TASK
 from twin.models import Task
 from twin.tools.registry import ToolError, ToolNotFound
 from twin.tools.service import ToolService
@@ -60,7 +60,7 @@ class RecordingWorkflow:
                 if len(active) < ACTIVE_LIMIT:
                     with self.sessions() as session:
                         queued = session.scalars(select(Task).where(
-                            Task.type.in_((RECORDING_TASK, LINK_TASK)), Task.status.in_(("queued", "retrying")),
+                            Task.type.in_((RECORDING_TASK, LINK_TASK, IMAGE_TASK)), Task.status.in_(("queued", "retrying")),
                         ).order_by(Task.created_at, Task.id).limit(ACTIVE_LIMIT - len(active))).all()
                         for task in queued:
                             await self.tasks.transition(session, task, "running")
@@ -97,10 +97,41 @@ class RecordingWorkflow:
         data = json.loads(task.output_json)
         message_id = info["message_id"]
         is_link = task.type == LINK_TASK
+        is_image = task.type == IMAGE_TASK
         if task.stage == "acknowledge":
-            text = "已收到链接，正在本机下载并转写。" if is_link else "已收到，正在本机转写。"
+            if is_image:
+                text, next_stage = "已收到图片，正在识别文字。", "download_image"
+            elif is_link:
+                text, next_stage = "已收到链接，正在本机下载并转写。", "transcribe_link"
+            else:
+                text, next_stage = "已收到，正在本机转写。", "download"
             await self.client.reply(message_id, reply_uuid(task.id, "received"), "text", {"text": text})
-            self._checkpoint(task, "transcribe_link" if is_link else "download", data)
+            self._checkpoint(task, next_stage, data)
+
+        if is_image and task.stage == "download_image":
+            try:
+                self.tools.artifacts.path(task.id)
+            except ToolNotFound:
+                async with self.client.download(message_id, info["image_key"], kind="image") as chunks:
+                    await self.tools.artifacts.upload(info["filename"], chunks, artifact_id=task.id,
+                                                      max_bytes=MAX_RECORDING_BYTES)
+            data["source_artifact_id"] = task.id
+            self._checkpoint(task, "transcribe_image", data)
+
+        if is_image and task.stage == "transcribe_image":
+            child = await self._image_task(task, data["source_artifact_id"])
+            data["tool_task_id"] = child.id
+            data["ocr_artifacts"] = json.loads(child.output_json)["artifacts"]
+            self._checkpoint(task, "reply_image", data)
+
+        if is_image and task.stage == "reply_image":
+            text = self.tools.artifacts.path(data["ocr_artifacts"]["text"]).read_text(encoding="utf-8").strip()
+            await self.client.reply(message_id, reply_uuid(task.id, "ocr"), "text",
+                                    {"text": (text or "没有识别到文字。")[:3000]})
+            with self.sessions() as session:
+                current = session.get(Task, task.id)
+                await self.tasks.transition(session, current, "succeeded", stage="done", output=data)
+            return
 
         if is_link and task.stage == "transcribe_link":
             child = await self._link_task(task, info["url"])
@@ -175,6 +206,27 @@ class RecordingWorkflow:
                     raise ToolError(child.error or "转写工具未完成，可在 Tools 广场检查工具状态。")
             await asyncio.sleep(0.25)
 
+
+
+    async def _image_task(self, parent: Task, artifact_id: str) -> Task:
+        with self.sessions() as session:
+            tool = self.tools.registry.require("image.ocr", "workflow")
+            child_id = uuid5(NAMESPACE_URL, f"twin:image:{parent.id}:{tool.manifest.version}").hex
+            child = session.get(Task, child_id)
+            if child is None:
+                child = self.tools.submit(session, "image.ocr", {}, {"image": artifact_id},
+                                          caller="workflow", task_id=child_id)
+            elif child.status == "failed" and parent.attempts > 1:
+                await self.tools.retry(session, child)
+
+        while True:
+            with self.sessions() as session:
+                child = self.tools.get_task(session, child_id)
+                if child.status == "succeeded":
+                    return child
+                if child.status in {"failed", "cancelled"}:
+                    raise ToolError(child.error or "图片识别工具未完成，可在 Tools 广场检查工具状态。")
+            await asyncio.sleep(0.25)
 
     async def _link_task(self, parent: Task, url: str) -> Task:
         with self.sessions() as session:

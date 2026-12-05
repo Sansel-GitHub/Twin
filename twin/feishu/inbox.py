@@ -10,6 +10,7 @@ from twin.models import Item, Task
 
 RECORDING_TASK = "feishu.recording"
 LINK_TASK = "feishu.link"
+IMAGE_TASK = "feishu.image"
 MEDIA_SUFFIXES = {".m4a", ".mp3", ".wav", ".aac", ".flac", ".ogg", ".opus", ".amr", ".mp4", ".mov", ".webm", ".mkv"}
 RESOURCE_KEY = re.compile(r"[a-zA-Z0-9_-]{1,180}")
 URL_PATTERN = re.compile(r"https?://[^\s\u3000<>\"'）)】]+")
@@ -93,6 +94,14 @@ def build_task(session: Session, task_id: str, message_id: str, kind: str, conte
             return Task(id=task_id, type="ingest", stage="received", title="飞书文本投喂",
                         input_json=json.dumps({"item_id": item.id, "source": "feishu"}))
         return None
+
+    if kind == "image":
+        image_key = content.get("image_key")
+        if not isinstance(image_key, str) or not RESOURCE_KEY.fullmatch(image_key):
+            return None
+        return Task(id=task_id, type=IMAGE_TASK, stage="acknowledge", title="飞书图片转文字",
+                    input_json=json.dumps({"message_id": message_id, "image_key": image_key,
+                                           "filename": "image.png"}, ensure_ascii=False))
 
     if kind not in {"file", "audio", "media"}:
         return None

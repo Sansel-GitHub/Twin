@@ -28,7 +28,7 @@ def response_data(response: httpx.Response, operation: str) -> dict:
     if not isinstance(body, dict) or not response.is_success or body.get("code") != 0:
         code = body.get("code") if isinstance(body, dict) else None
         if code == 234037:
-            raise FeishuError("录音超过 Twin 的 500 MiB 下载上限，请调大 MAX_RECORDING_BYTES 或压缩后重发。")
+            raise FeishuError("附件超过 Twin 的 500 MiB 下载上限，请调大 MAX_RECORDING_BYTES 或压缩后重发。")
         suffix = f", Feishu code {code}" if isinstance(code, int) else ""
         raise FeishuError(f"{operation} failed (HTTP {response.status_code}{suffix})")
     return body
@@ -68,16 +68,17 @@ class FeishuClient:
             return {"Authorization": f"Bearer {self.token}"}
 
     @asynccontextmanager
-    async def download(self, message_id: str, file_key: str):
+    async def download(self, message_id: str, file_key: str, kind: str = "file"):
+        # kind: file | image —— 飞书用同一个资源接口，靠 type 区分
         async with self.http.stream("GET", f"{API}/im/v1/messages/{message_id}/resources/{file_key}",
-                                    headers=await self.headers(), params={"type": "file"}) as response:
+                                    headers=await self.headers(), params={"type": kind}) as response:
             if not response.is_success or "application/json" in response.headers.get("content-type", "").lower():
                 await response.aread()
                 response_data(response, "Feishu attachment download")
                 raise FeishuError("Feishu attachment response contains no binary file")
             length = response.headers.get("content-length", "")
             if length.isdecimal() and int(length) > MAX_RECORDING_BYTES:
-                raise FeishuError("录音超过 Twin 的 500 MiB 下载上限，请调大 MAX_RECORDING_BYTES 或压缩后重发。")
+                raise FeishuError("附件超过 Twin 的 500 MiB 下载上限，请调大 MAX_RECORDING_BYTES 或压缩后重发。")
             yield response.aiter_bytes(chunk_size=64 * 1024)
 
     async def upload_transcript(self, path: Path) -> str:

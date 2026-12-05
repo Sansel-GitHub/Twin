@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "image.ocr",
+  "version": "1.0.0",
+  "name": "图片转文字（infomcp / macOS Vision）",
+  "description": "用 macOS 原生 Vision 在本地提取截图或图片里的文字，中文识别准、不需要下载模型。",
+  "entrypoint": "run.py",
+  "timeout_seconds": 300,
+  "executables": [],
+  "network": false,
+  "file_inputs": ["image"],
+  "input_schema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["char_count", "line_count"],
+    "properties": {
+      "char_count": {"type": "integer", "minimum": 0},
+      "line_count": {"type": "integer", "minimum": 0}
+    },
+    "additionalProperties": false
+  }
+}
