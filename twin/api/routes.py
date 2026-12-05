@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from twin.api.tools import require_owner
 from twin.db import get_session
 from twin.models import ModelRoute
 
@@ -40,7 +41,7 @@ def list_routes(session: Session = Depends(get_session)):
     return [serialize(route) for route in routes]
 
 
-@router.put("/{task_type}")
+@router.put("/{task_type}", dependencies=[Depends(require_owner)])
 def upsert_route(
     task_type: str, body: RouteUpdate, session: Session = Depends(get_session)
 ):

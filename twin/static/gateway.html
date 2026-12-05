@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>管理后台 · Twin</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #f6f7f3; --surface: #fff; --ink: #1c2822; --muted: #55645b; --line: #dde4de; --green: #15704a; --soft: #edf6ef; --warn: #9e4b1f; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #18201c; --surface: #232d27; --ink: #eff4ef; --muted: #b0beb2; --line: #415045; --green: #91dfae; --soft: #2d3f33; --warn: #ffba8f; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; }
+    a { color: var(--green); }
+    .frame { width: min(1160px, calc(100% - 40px)); margin: auto; }
+    header { background: var(--surface); border-bottom: 1px solid var(--line); }
+    header .frame { display: flex; align-items: center; gap: 26px; min-height: 62px; }
+    .brand { color: var(--ink); font-weight: 760; font-size: 23px; text-decoration: none; letter-spacing: -.06em; }
+    nav { display: flex; gap: 19px; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; }
+    nav a[aria-current] { color: var(--green); font-weight: 650; }
+    main { padding: 32px 0 46px; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(26px, 5vw, 40px); letter-spacing: -.05em; }
+    h2 { font-size: 17px; }
+    .intro, .section-head, .provider-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .intro { margin-bottom: 22px; }
+    .meta, small { color: var(--muted); }
+    code { font-size: 12px; overflow-wrap: anywhere; }
+    button, input, select, textarea { border: 1px solid var(--line); color: var(--ink); border-radius: 7px; background: var(--surface); padding: 6px 10px; font: inherit; }
+    button { cursor: pointer; white-space: nowrap; }
+    button:disabled { cursor: default; opacity: .53; }
+    select { display: block; width: 100%; min-width: 9em; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 14px; }
+    .panel { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 14px; }
+    .section-head { padding: 15px 16px 12px; }
+    .provider { border-top: 1px solid var(--line); padding: 12px 16px; }
+    .provider small { display: block; overflow-wrap: anywhere; margin-top: 3px; }
+    .status { color: var(--muted); }
+    .ready, .succeeded { color: var(--green); }
+    .unavailable, .failed { color: var(--warn); }
+    .scroll { overflow: auto; }
+    table { border-collapse: collapse; width: 100%; text-align: left; }
+    th, td { border-top: 1px solid var(--line); padding: 9px 12px; vertical-align: top; }
+    th { color: var(--muted); font-weight: 550; white-space: nowrap; }
+    .actions { display: flex; gap: 6px; }
+    .settings { padding: 0 16px 14px; }
+    .settings details { border-top: 1px solid var(--line); padding: 10px 0; }
+    summary { cursor: pointer; font-weight: 650; color: var(--green); }
+    .settings form, #sample-form { margin-top: 10px; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+    label { display: block; }
+    label input:not([type="checkbox"]), label textarea { display: block; width: 100%; margin-top: 3px; }
+    textarea { resize: vertical; }
+    form select { margin-top: 3px; }
+    .full { grid-column: 1 / -1; }
+    button[type="submit"] { background: var(--soft); color: var(--green); font-weight: 650; }
+    .notice { min-height: 28px; padding: 3px 12px 10px; }
+    #tasks { padding: 0 16px; list-style: none; margin: 0; }
+    #tasks li { padding: 9px 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 10px; }
+    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; gap: 0; } header .frame { gap: 16px; } nav { gap: 12px; } }
+    @media (max-width: 520px) { .frame { width: calc(100% - 24px); } .intro { align-items: start; } .fields { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header><div class="frame">
+    <a class="brand" href="/">Twin</a>
+    <nav aria-label="管理入口"><a href="/" aria-current="page">管理首页</a><a href="/tools">Tools 广场</a><a href="/feishu/inbox">飞书录音</a><a href="/docs">API</a></nav>
+  </div></header>
+  <main class="frame">
+    <div class="intro">
+      <div><h1>管理后台</h1><p class="meta" id="gateway-state" role="status">正在读取网关状态…</p></div>
+      <button type="button" id="refresh">检测连接</button>
+    </div>
+    <div class="grid">
+      <section class="panel">
+        <div class="section-head"><h2>功能接口</h2></div>
+        <div class="settings">
+          <details id="feature-editor"><summary>新增或编辑功能接口</summary>
+            <form id="feature-form">
+              <div class="fields">
+                <label>显示名称<input name="label" required maxlength="80" placeholder="如 提取口播选题"></label>
+                <label>接口 ID<input name="id" required pattern="[a-z][a-z0-9_\-]{0,31}" placeholder="如 clip-ideas"></label>
+                <label>功能类型<select name="kind"><option value="chat">聊天与文本处理</option><option value="embedding">文本向量化</option><option value="tool">已注册工具</option></select></label>
+                <label>调用目标<select name="target" required></select></label>
+                <label class="full" id="prompt-label">模型指令（选填）<textarea name="system_prompt" rows="3" maxlength="8000" placeholder="如 从下文选出 3 个可写成口播稿的片段"></textarea></label>
+                <label><input name="enabled" type="checkbox" checked> 启用接口</label>
+              </div>
+              <button type="submit">保存接口</button> <button type="button" data-reset="feature">新建</button>
+              <p class="meta" id="feature-message" role="status"></p>
+            </form>
+          </details>
+          <form id="sample-form" hidden>
+            <label id="sample-label" for="sample-text"></label>
+            <textarea id="sample-text" name="text" rows="3" maxlength="4000" placeholder="留空使用短样例"></textarea>
+            <button type="submit">运行测试</button> <button type="button" id="sample-close">收起</button>
+          </form>
+        </div>
+        <div class="scroll"><table aria-label="功能接口"><thead><tr><th>名称与接口</th><th>调用目标</th><th>操作</th></tr></thead><tbody id="routes"></tbody></table></div>
+        <p class="notice meta" id="result" role="status"></p>
+      </section>
+      <div>
+        <section class="panel">
+          <div class="section-head"><h2>模型服务</h2></div>
+          <div class="settings" id="catalog-editors">
+            <details id="provider-editor"><summary>新增或编辑模型服务</summary>
+              <form id="provider-form">
+                <div class="fields">
+                  <label>服务名称<input name="label" maxlength="200" required placeholder="如 我的本地模型"></label>
+                  <label>服务 ID<input name="id" required pattern="[a-z][a-z0-9_\-]{0,31}" placeholder="如 my-local"></label>
+                  <label class="full">OpenAI 兼容服务地址<input name="base_url" type="url" required placeholder="https://你的服务地址/v1"></label>
+                  <label class="full">API Key（选填）<input name="api_key" type="password" autocomplete="new-password"><small id="key-status"></small></label>
+                  <label><input name="enabled" type="checkbox" checked> 启用服务</label>
+                  <label><input name="clear_key" type="checkbox"> 清除密钥</label>
+                </div>
+                <button type="submit">保存服务</button> <button type="button" data-reset="provider">新建</button>
+                <p class="meta" id="provider-message" role="status"></p>
+              </form>
+            </details>
+            <details id="model-editor"><summary>新增或编辑模型</summary>
+              <form id="model-form">
+                <div class="fields">
+                  <label>Twin 模型 ID<input name="id" maxlength="200" required placeholder="如 summary-fast"></label>
+                  <label>所属服务<select name="provider" required></select></label>
+                  <label>供应商的模型 ID<input name="upstream_id" maxlength="200" required list="upstream-models"><datalist id="upstream-models"></datalist></label>
+                  <label>模型能力<select name="capability"><option value="chat">聊天</option><option value="embedding">文本向量化</option></select></label>
+                </div>
+                <button type="submit">保存模型</button> <button type="button" data-reset="model">新建</button>
+                <p class="meta" id="model-message" role="status"></p>
+              </form>
+            </details>
+          </div>
+          <div id="providers"></div>
+          <div id="models"></div>
+        </section>
+        <section class="panel"><div class="section-head"><h2>最近任务</h2><a href="/api/tasks">全部</a></div><ul id="tasks"></ul></section>
+      </div>
+    </div>
+    <section class="panel">
+      <div class="section-head"><h2>网关调用记录</h2><small>模型、耗时和 token 数</small></div>
+      <div class="scroll"><table aria-label="网关调用记录"><thead><tr><th>时间</th><th>模型</th><th>请求</th><th>结果</th><th>耗时</th><th>Tokens</th></tr></thead><tbody id="usage"></tbody></table></div>
+    </section>
+  </main>
+  <script>
+    const $ = id => document.getElementById(id);
+    const kindNames = {chat: '聊天', embedding: '向量化', tool: '工具'};
+    const catalog = {providers: [], models: [], tools: []};
+    const field = (form, name) => $(form + '-form').elements.namedItem(name);
+    const json = (method, body) => ({method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const statusNames = {ready: '已连接', unavailable: '不可用', unconfigured: '待配置', unchecked: '待检测', disabled: '已停用', queued: '排队中', running: '运行中', retrying: '重试中', succeeded: '已完成', failed: '失败', cancelled: '已取消'};
+
+    function element(tag, text, style) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (style) node.className = style;
+      return node;
+    }
+
+    async function fetchJson(path, options = {}) {
+      const response = await fetch(path, {...options, cache: 'no-store'});
+      const payload = await response.json();
+      if (!response.ok) throw new Error(typeof payload.detail === 'string' ? payload.detail : `HTTP ${response.status}`);
+      return payload;
+    }
+
+    function button(text, action) {
+      const control = element('button', text);
+      control.type = 'button';
+      control.addEventListener('click', action);
+      return control;
+    }
+
+    function options(select, items, empty) {
+      const current = select.value;
+      const placeholder = element('option', empty);
+      placeholder.value = '';
+      select.replaceChildren(placeholder, ...items.map(({id, label}) => {
+        const option = element('option', label || id);
+        option.value = id;
+        return option;
+      }));
+      if (items.some(item => item.id === current)) select.value = current;
+    }
+
+    function showProviders(providers, editable) {
+      $('providers').replaceChildren(...providers.map(provider => {
+        const card = element('div', undefined, 'provider');
+        const heading = element('div', undefined, 'provider-title');
+        heading.append(element('strong', provider.label), element('span', statusNames[provider.status], `status ${provider.status}`));
+        card.append(heading, element('small', provider.detail), element('small', provider.base_url));
+        if (editable) card.append(button('编辑服务', () => edit('provider', provider)));
+        return card;
+      }));
+      $('models').replaceChildren(...catalog.models.filter(model => model.registered).map(model => {
+        const card = element('div', undefined, 'provider');
+        const details = element('div', undefined, 'provider-title');
+        details.append(element('strong', model.id), button('编辑模型', () => edit('model', {
+          id: model.id, provider: model.owned_by, upstream_id: model.upstream_model, capability: model.capabilities[0]
+        })));
+        card.append(details, element('small', `${kindNames[model.capabilities[0]]} · ${model.owned_by} / ${model.upstream_model}`));
+        return card;
+      }));
+    }
+
+    function updateModelChoices() {
+      const provider = catalog.providers.find(item => item.id === field('model', 'provider').value);
+      $('upstream-models').replaceChildren(...(provider?.models || []).map(id => {
+        const option = element('option');
+        option.value = id;
+        return option;
+      }));
+    }
+
+    function updateFeatureChoices(existing) {
+      const kind = field('feature', 'kind').value;
+      const eligible = kind === 'tool'
+        ? catalog.tools.filter(tool => tool.enabled && tool.allowed_callers.includes('workflow')).map(tool => ({id: tool.id, label: tool.name}))
+        : catalog.models.filter(model => !model.capabilities || model.capabilities.includes(kind));
+      const target = field('feature', 'target');
+      const previous = existing || target.value;
+      if (previous && !eligible.some(item => item.id === previous)) {
+        eligible.push({id: previous, label: previous + '（待检测）'});
+      }
+      options(target, eligible, kind === 'tool' ? '选择可用于工作流的工具' : '选择模型');
+      if (previous) target.value = previous;
+      $('prompt-label').hidden = kind !== 'chat';
+    }
+
+    function edit(form, values = {}) {
+      $(form + '-form').reset();
+      const id = field(form, 'id');
+      id.readOnly = !!values.id;
+      id.value = values.id || '';
+      $(form + '-message').textContent = '';
+      for (const [name, value] of Object.entries(values)) {
+        const control = field(form, name);
+        if (!control || value == null) continue;
+        if (control.type === 'checkbox') control.checked = value;
+        else control.value = value;
+      }
+      if (form === 'provider') {
+        $('key-status').textContent = values.has_api_key ? '已保存密钥。更换地址时请填写新地址的密钥。' : '';
+      }
+      if (form === 'model') {
+        field(form, 'capability').disabled = !!values.id;
+        updateModelChoices();
+      }
+      if (form === 'feature') {
+        field(form, 'kind').disabled = !!values.id;
+        field(form, 'target').value = '';
+        updateFeatureChoices(values.model_id || values.tool_id);
+      }
+      const editor = $(form + '-editor');
+      editor.open = true;
+      editor.scrollIntoView({block: 'nearest'});
+      field(form, form === 'model' ? 'id' : 'label').focus({preventScroll: true});
+    }
+
+    function allowSaveIfNew(form) {
+      const id = field(form, 'id').value;
+      if (field(form, 'id').readOnly) return;
+      const entries = {provider: catalog.providers, model: catalog.models.filter(model => model.registered), feature: catalog.features}[form];
+      if (entries.some(item => (item.id || item.slug) === id)) throw new Error('这个 ID 已存在。请选择对应条目的编辑按钮。');
+    }
+
+    function setupForm(form, save) {
+      const editor = $(form + '-form');
+      editor.addEventListener('submit', async event => {
+        event.preventDefault();
+        const submit = event.submitter;
+        const message = $(form + '-message');
+        submit.disabled = true;
+        try {
+          allowSaveIfNew(form);
+          const saved = await save();
+          await load();
+          edit(form, saved);
+          message.textContent = '已保存，配置已生效。';
+        } catch (error) {
+          message.textContent = error.message;
+        } finally {
+          submit.disabled = false;
+        }
+      });
+      document.querySelector(`[data-reset="${form}"]`).addEventListener('click', () => edit(form));
+    }
+
+    function featureRow(feature) {
+      const row = element('tr');
+      const cell = row.insertCell();
+      cell.append(element('strong', feature.label), element('br'), element('code', feature.path));
+      row.append(element('td', feature.enabled ? (feature.model_id || feature.tool_id) : '已停用'));
+      const actions = element('div', undefined, 'actions');
+      actions.append(button('编辑', () => edit('feature', {...feature, id: feature.slug})));
+      if (feature.enabled) {
+        actions.append(button('测试', () => {
+          activeSample = feature;
+          $('sample-label').textContent = `测试 ${feature.label}`;
+          $('sample-text').placeholder = feature.kind === 'tool' ? '{"input": {}}' : '留空使用短样例';
+          $('sample-text').value = '';
+          $('sample-form').hidden = false;
+          $('sample-text').focus();
+        }));
+      }
+      row.insertCell().append(actions);
+      return row;
+    }
+
+    setupForm('provider', async () => {
+      const id = field('provider', 'id').value;
+      const values = {label: field('provider', 'label').value, base_url: field('provider', 'base_url').value,
+                      enabled: field('provider', 'enabled').checked};
+      const key = field('provider', 'api_key').value;
+      if (key || field('provider', 'clear_key').checked) values.api_key = key;
+      return await fetchJson('/api/gateway/providers/' + encodeURIComponent(id), json('PUT', values));
+    });
+
+    setupForm('model', async () => {
+      const data = Object.fromEntries(new FormData($('model-form')));
+      data.capability = field('model', 'capability').value;
+      const saved = await fetchJson('/api/gateway/models', json('PUT', data));
+      return {id: saved.id, provider: saved.owned_by, upstream_id: saved.upstream_model, capability: saved.capabilities[0]};
+    });
+
+    setupForm('feature', async () => {
+      const id = field('feature', 'id').value;
+      const kind = field('feature', 'kind').value;
+      const target = field('feature', 'target').value;
+      const values = {label: field('feature', 'label').value, kind, enabled: field('feature', 'enabled').checked,
+                      model_id: kind === 'tool' ? null : target, tool_id: kind === 'tool' ? target : null,
+                      system_prompt: field('feature', 'system_prompt').value};
+      const saved = await fetchJson('/api/features/' + encodeURIComponent(id), json('PUT', values));
+      return {...saved, id: saved.slug};
+    });
+
+    field('model', 'provider').addEventListener('change', updateModelChoices);
+    field('feature', 'kind').addEventListener('change', () => {
+      field('feature', 'target').value = '';
+      updateFeatureChoices();
+    });
+
+    let activeSample;
+    $('sample-close').addEventListener('click', () => { $('sample-form').hidden = true; });
+    $('sample-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const submit = event.submitter;
+      const result = $('result');
+      const feature = activeSample;
+      const text = $('sample-text').value.trim();
+      submit.disabled = true;
+      result.textContent = '正在发送样例…';
+      try {
+        if (feature.kind === 'tool') {
+          const task = await fetchJson(feature.path, json('POST', text ? JSON.parse(text) : {}));
+          result.replaceChildren('任务已提交。 ', element('a', '查看任务与结果'));
+          result.lastChild.href = '/api/tools/tasks/' + encodeURIComponent(task.id);
+        } else {
+          const outcome = await fetchJson('/api/gateway/test/' + encodeURIComponent(feature.slug),
+            text ? json('POST', {text}) : {method: 'POST'});
+          const answer = outcome.dimensions ? `${outcome.dimensions} 维向量` : (outcome.text || '模型已响应');
+          result.textContent = `${outcome.model} · ${outcome.duration_ms} ms · ${answer}`;
+        }
+      } catch (error) {
+        result.textContent = error.message;
+      } finally {
+        submit.disabled = false;
+        loadUsage().catch(() => {});
+      }
+    });
+
+    async function loadUsage() {
+      const rows = await fetchJson('/api/gateway/usage');
+      const target = $('usage');
+      target.replaceChildren(...rows.map(call => {
+        const row = element('tr');
+        for (const value of [new Date(call.created_at).toLocaleString(), call.model, call.operation, call.status, `${call.duration_ms} ms`, call.total_tokens ?? '—']) row.append(element('td', value));
+        return row;
+      }));
+      if (!rows.length) { const row = target.insertRow(); const cell = row.insertCell(); cell.colSpan = 6; cell.textContent = '暂无调用记录。'; }
+    }
+
+    async function load(refresh = false) {
+      $('refresh').disabled = true;
+      try {
+        const [gateway, features, tasks, tools] = await Promise.all([
+          fetchJson('/api/gateway/status?refresh=' + refresh), fetchJson('/api/features'),
+          fetchJson('/api/tasks?limit=5'), fetchJson('/api/tools')
+        ]);
+        Object.assign(catalog, {providers: gateway.providers, models: gateway.models, tools, features});
+        $('gateway-state').textContent = `${gateway.mode === 'embedded' ? '内置网关' : '外置网关'} · ${gateway.endpoint} · ${gateway.providers.filter(item => item.status === 'ready').length} 个服务已连接`;
+        $('catalog-editors').hidden = gateway.mode !== 'embedded';
+        showProviders(gateway.providers, gateway.mode === 'embedded');
+        options(field('model', 'provider'), gateway.providers, '选择服务');
+        updateModelChoices();
+        updateFeatureChoices();
+        $('routes').replaceChildren(...features.map(featureRow));
+        $('tasks').replaceChildren(...tasks.map(task => { const row = element('li'); row.append(element('span', task.title || task.type), element('span', statusNames[task.status] || task.status, task.status)); return row; }));
+        if (!tasks.length) $('tasks').append(element('li', '暂无任务。'));
+        await loadUsage();
+      } catch (error) {
+        $('gateway-state').textContent = `读取失败 · ${error.message}`;
+      } finally {
+        $('refresh').disabled = false;
+      }
+    }
+
+    $('refresh').addEventListener('click', () => load(true));
+    load(true);
+  </script>
+</body>
+</html>

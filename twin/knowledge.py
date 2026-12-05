@@ -47,6 +47,11 @@ class KnowledgeStore:
                 )
                 logger.info("created qdrant collection %s", collection)
 
+    def close(self) -> None:
+        if self._client is not None:
+            self._client.close()
+            self._client = None
+
     async def add_text(
         self,
         gateway: GatewayClient,

@@ -2,33 +2,31 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Optional
 
+import httpx
 from fastapi import FastAPI
 from sqlalchemy import select
 
 from twin import __version__, db
 from twin.api import events as events_api
 from twin.api import feishu, health
+from twin.api import features as features_api
+from twin.api import gateway as gateway_api
 from twin.api import routes as routes_api
 from twin.api import tasks as tasks_api
+from twin.api import tools as tools_api
 from twin.config import Settings
 from twin.events import EventBus
+from twin.features import DEFAULT_FEATURES
+from twin.feishu.client import FeishuClient
+from twin.feishu.workflow import RecordingWorkflow
 from twin.gateway import GatewayClient
 from twin.knowledge import KnowledgeStore
+from twin.model_gateway import ModelGateway
 from twin.models import ModelRoute
 from twin.tasks import TaskService
+from twin.tools.service import ToolService
 
 logger = logging.getLogger("twin")
-
-# 任务类型 → 默认模型来源（后台可用下拉框覆盖，PRD 9.2）
-DEFAULT_ROUTES = [
-    ("embedding", "local_embed"),
-    ("clean", "local_chat"),
-    ("tag", "local_chat"),
-    ("create", "cloud_chat"),
-    ("strategize", "cloud_chat"),
-    ("maintain", "cloud_chat"),
-]
-
 
 def _model_pool(settings: Settings):
     return {
@@ -42,7 +40,7 @@ def _seed_routes(settings: Settings) -> None:
     pool = _model_pool(settings)
     session = db.SessionLocal()
     try:
-        for task_type, key in DEFAULT_ROUTES:
+        for task_type, (_, _, key) in DEFAULT_FEATURES.items():
             exists = session.execute(
                 select(ModelRoute).where(ModelRoute.task_type == task_type)
             ).scalar_one_or_none()
@@ -71,25 +69,41 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 app.state.knowledge.ensure_namespaces()
             except Exception as exc:  # 向量库故障不阻断服务启动
                 logger.warning("qdrant init failed: %s", exc)
-        yield
-        await app.state.gateway.close()
+        try:
+            async with app.state.tools.worker(), app.state.recordings.worker():
+                yield
+        finally:
+            app.state.knowledge.close()
+            await app.state.recordings.client.close()
+            await app.state.gateway.close()
+            if app.state.model_gateway is not None:
+                await app.state.model_gateway.close()
 
     app = FastAPI(title="Twin", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.bus = bus
     app.state.task_service = TaskService(bus)
-    app.state.gateway = GatewayClient(
-        settings.gateway_base_url, settings.gateway_api_key
-    )
+    app.state.tools = ToolService(settings.tools_dir, db.SessionLocal, app.state.task_service)
+    app.state.recordings = RecordingWorkflow(settings.data_dir, app.state.tools,
+                                             FeishuClient(settings.feishu_app_id, settings.feishu_app_secret))
+    if settings.use_embedded_gateway:
+        app.state.model_gateway = ModelGateway(settings, db.SessionLocal)
+        app.state.gateway = GatewayClient("http://127.0.0.1", transport=httpx.ASGITransport(app=app))
+    else:
+        app.state.model_gateway = None
+        app.state.gateway = GatewayClient(settings.gateway_base_url, settings.gateway_api_key)
     app.state.knowledge = KnowledgeStore(
         settings.qdrant_path, settings.qdrant_enabled
     )
 
     for router in (
         health.router,
+        gateway_api.router,
+        features_api.router,
         tasks_api.router,
         routes_api.router,
         events_api.router,
+        tools_api.router,
         feishu.router,
     ):
         app.include_router(router)

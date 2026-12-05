@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-P0 地基：任务引擎、事件总线、网关客户端、Qdrant 四命名空间、模型路由表、飞书 webhook 骨架。
+已有管理首页、内置模型网关、任务路由、本地工具注册与异步执行。P0 支持飞书录音收件、后台转写、原消息回传及失败重试。
 
 ## 快速开始
 
@@ -17,21 +17,38 @@ source .venv/bin/activate
 uv pip install -r requirements.txt
 
 # 2. 配置
-cp .env.example .env
-# 按需填写网关地址、模型名、飞书应用凭据
+cp -n .env.example .env
+# 按需填写本地模型服务地址、DeepSeek 密钥和飞书应用凭据
 
-# 3. 网关体检（需要网关在运行）
-python scripts/gateway_check.py
-
-# 4. 启动
-uvicorn twin.main:app --port 2345
+# 3. 启动 Twin 与内置网关
+uvicorn twin.main:app --host 127.0.0.1 --port 2345
 ```
 
+- 管理后台：[http://127.0.0.1:2345](http://127.0.0.1:2345)
+- 内置 OpenAI 兼容模型接口：[http://127.0.0.1:2345/v1/models](http://127.0.0.1:2345/v1/models)
 - 健康检查：`GET http://127.0.0.1:2345/healthz`
 - 任务列表：`GET http://127.0.0.1:2345/api/tasks`
 - 模型路由：`GET http://127.0.0.1:2345/api/routes`
 - 事件流（SSE）：`GET http://127.0.0.1:2345/api/events`
-- 飞书回调地址：`POST /feishu/events`
+- 飞书录音进度：`GET http://127.0.0.1:2345/feishu/inbox`
+
+实际接入飞书需要自建应用和本机 Whisper 模型。按 [P0 飞书录音联调](docs/feishu-recordings.md) 配置长连接，注册本地转写工具并完成手机验收。
+
+## 网关与迁移到 Mac mini
+
+1. 从 Gitee 克隆 Twin，在目标 Mac 按快速开始建虚拟环境并创建自己的 `.env`。
+2. 同一个 Twin 服务提供管理页与 `/v1/models`、`/v1/chat/completions`、`/v1/embeddings`。Ollama 或 Bionic 提供本地推理，DeepSeek 提供按需云端推理。按实际安装情况设置模型 ID 和服务地址，再在首页点「检测连接」。
+3. 用 `python -m scripts.gateway_check` 查看模型清单。页面「测试」或脚本的 `--inference` 会向所选模型发送固定样例。调用记录保存模型、状态、延时和可用的 token 数。
+
+更细的配置、验证和迁移边界见 [内置模型网关](docs/model-gateway.md)。
+
+## 本地工具
+
+```bash
+python -m twin.tools register examples/tools/text-stats --enable
+```
+
+打开 `http://127.0.0.1:2345/tools` 查看实际注册和可用状态。用户可把 [工具开发与注册规范](docs/tool-development.md) 交给另一个 AI 开发视频转写、下载或其他工具。文档包含清单示例、API 调用和文件交接的方式。
 
 ## 目录
 
@@ -43,7 +60,10 @@ twin/
 ├── events.py        # 事件总线
 ├── tasks.py         # 任务状态机
 ├── gateway.py       # OpenAI 兼容网关客户端
+├── model_gateway.py # 内置模型发现、转发与调用记录
 ├── knowledge.py     # Qdrant 四命名空间（me/books/method/benchmark）
+├── tools/           # 本地工具登记、文件产物与后台执行
+├── feishu/          # 长连接接收、附件下载与录音回传
 ├── api/             # HTTP 接口
 └── main.py          # 应用装配
 docs/modules.yaml    # 模块清单（维护员与后台的共同依据）

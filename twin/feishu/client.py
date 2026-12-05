@@ -1,0 +1,98 @@
+import asyncio
+import json
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Optional
+
+import httpx
+
+API = "https://open.feishu.cn/open-apis"
+TOKEN_URL = "https://accounts.feishu.cn/oauth/v3/token"
+MAX_RECORDING_BYTES = 100_000_000
+MAX_REPLY_FILE_BYTES = 30_000_000
+
+
+class FeishuError(Exception):
+    pass
+
+
+def response_data(response: httpx.Response, operation: str) -> dict:
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise FeishuError(f"{operation} returned an unreadable response (HTTP {response.status_code})") from exc
+    if not isinstance(body, dict) or not response.is_success or body.get("code") != 0:
+        code = body.get("code") if isinstance(body, dict) else None
+        if code == 234037:
+            raise FeishuError("录音超过飞书消息资源的下载上限，请上传较小的录音文件。")
+        suffix = f", Feishu code {code}" if isinstance(code, int) else ""
+        raise FeishuError(f"{operation} failed (HTTP {response.status_code}{suffix})")
+    return body
+
+
+class FeishuClient:
+    def __init__(self, app_id: str, secret: str, http: Optional[httpx.AsyncClient] = None):
+        self.app_id = app_id
+        self.secret = secret
+        self.http = http or httpx.AsyncClient(timeout=httpx.Timeout(90, connect=8))
+        self.token = ""
+        self.token_expires = 0.0
+        self.token_lock = asyncio.Lock()
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.app_id and self.secret)
+
+    async def close(self) -> None:
+        await self.http.aclose()
+
+    async def headers(self) -> dict:
+        if not self.configured:
+            raise FeishuError("飞书应用凭据尚未配置。")
+        async with self.token_lock:
+            if time.monotonic() >= self.token_expires:
+                response = await self.http.post(TOKEN_URL, auth=(self.app_id, self.secret), data={
+                    "grant_type": "client_credentials",
+                })
+                body = response_data(response, "Feishu token")
+                token = body.get("access_token")
+                expiry = body.get("expires_in")
+                if not isinstance(token, str) or not token or not isinstance(expiry, int) or expiry <= 0:
+                    raise FeishuError("Feishu returned an invalid tenant token")
+                self.token = token
+                self.token_expires = time.monotonic() + max(0, expiry - 60)
+            return {"Authorization": f"Bearer {self.token}"}
+
+    @asynccontextmanager
+    async def download(self, message_id: str, file_key: str):
+        async with self.http.stream("GET", f"{API}/im/v1/messages/{message_id}/resources/{file_key}",
+                                    headers=await self.headers(), params={"type": "file"}) as response:
+            if not response.is_success or "application/json" in response.headers.get("content-type", "").lower():
+                await response.aread()
+                response_data(response, "Feishu attachment download")
+                raise FeishuError("Feishu attachment response contains no binary file")
+            length = response.headers.get("content-length", "")
+            if length.isdecimal() and int(length) > MAX_RECORDING_BYTES:
+                raise FeishuError("录音超过飞书消息资源的下载上限，请上传较小的录音文件。")
+            yield response.aiter_bytes(chunk_size=64 * 1024)
+
+    async def upload_transcript(self, path: Path) -> str:
+        if path.stat().st_size > MAX_REPLY_FILE_BYTES:
+            raise FeishuError("逐字稿超过飞书回复附件的大小上限，可从 Twin 下载。")
+        headers = await self.headers()
+        with path.open("rb") as handle:
+            response = await self.http.post(f"{API}/im/v1/files", headers=headers,
+                                            data={"file_type": "stream", "file_name": path.name},
+                                            files={"file": (path.name, handle, "application/octet-stream")})
+        data = response_data(response, "Feishu file upload").get("data")
+        key = data.get("file_key") if isinstance(data, dict) else None
+        if not isinstance(key, str) or not key:
+            raise FeishuError("Feishu returned no uploaded file key")
+        return key
+
+    async def reply(self, message_id: str, uuid: str, kind: str, content: dict) -> None:
+        response = await self.http.post(f"{API}/im/v1/messages/{message_id}/reply", headers=await self.headers(), json={
+            "uuid": uuid, "msg_type": kind, "content": json.dumps(content, ensure_ascii=False),
+        })
+        response_data(response, "Feishu message reply")

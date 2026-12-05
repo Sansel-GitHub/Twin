@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text
 
 from twin.db import Base
 
@@ -56,3 +56,29 @@ class ModelRoute(Base):
     fallback_models = Column(Text, nullable=False, default="[]")
     params_json = Column(Text, nullable=False, default="{}")
     updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+
+
+class GatewayCall(Base):
+    __tablename__ = "gateway_calls"
+
+    id = Column(Integer, primary_key=True)
+    provider = Column(String(30), nullable=False)
+    model = Column(String(200), nullable=False)
+    operation = Column(String(24), nullable=False)
+    status = Column(Integer, nullable=False)
+    duration_ms = Column(Integer, nullable=False)
+    prompt_tokens = Column(Integer, nullable=True)
+    completion_tokens = Column(Integer, nullable=True)
+    total_tokens = Column(Integer, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=_now)
+
+
+class GatewayFeature(Base):
+    __tablename__ = "gateway_features"
+
+    slug = Column(String(32), primary_key=True)
+    label = Column(String(80), nullable=False)
+    kind = Column(String(16), nullable=False)
+    tool_id = Column(String(90), nullable=True)
+    system_prompt = Column(Text, nullable=False, default="")
+    enabled = Column(Boolean, nullable=False, default=True)

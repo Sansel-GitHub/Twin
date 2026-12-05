@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>飞书录音 · Twin</title>
+  <style>
+    :root { color-scheme: light dark; --background: #f6f7f4; --panel: #fff; --ink: #202b28; --muted: #52615c; --line: #d9e1da; --link: #136642; }
+    @media (prefers-color-scheme: dark) { :root { --background: #17201d; --panel: #212b27; --ink: #ecf3ee; --muted: #b3c2b7; --line: #45524a; --link: #8cdfb0; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--background); color: var(--ink); font: 15px/1.6 system-ui, sans-serif; }
+    main { width: min(840px, calc(100% - 36px)); margin: 48px auto; }
+    h1 { margin: 12px 0 0; font-size: clamp(26px, 4vw, 37px); letter-spacing: -.04em; }
+    p { margin: 8px 0 14px; color: var(--muted); }
+    a { color: var(--link); }
+    ul { padding: 0; list-style: none; }
+    li { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; overflow-wrap: anywhere; }
+    .actions { display: flex; flex-wrap: wrap; gap: 14px; }
+    button { border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; cursor: pointer; color: var(--ink); background: var(--background); font: inherit; }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="/tools">Tools 广场</a>
+    <h1>飞书录音</h1>
+    <p id="notice" role="status">正在读取任务…</p>
+    <ul id="items" aria-label="最近的飞书录音"></ul>
+  </main>
+  <script>
+    const items = document.querySelector('#items');
+    const notice = document.querySelector('#notice');
+    const stages = {acknowledge: '接收', download: '下载', transcribe: '转写', upload_reply: '上传逐字稿', reply: '回复飞书', done: '已交付'};
+    const statuses = {queued: '排队中', running: '处理中', retrying: '准备重试', succeeded: '已完成', failed: '失败'};
+    let snapshot;
+    let refreshing = false;
+
+    function recording(task) {
+      const item = document.createElement('li');
+      const heading = document.createElement('strong');
+      heading.textContent = task.display_name;
+      const detail = document.createElement('p');
+      const created = new Date(`${task.created_at}Z`).toLocaleString();
+      detail.textContent = [statuses[task.status] || task.status, stages[task.stage] || task.stage,
+        created, task.error].filter(Boolean).join(' · ');
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      for (const [id, label] of [[task.artifacts.transcript, '下载逐字稿'], [task.source_artifact_id, '下载原录音']]) {
+        if (!id) continue;
+        const link = document.createElement('a');
+        link.textContent = label;
+        link.href = `/api/tools/artifacts/${encodeURIComponent(id)}`;
+        actions.append(link);
+      }
+      if (task.status === 'failed') {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.textContent = '重试';
+        retry.addEventListener('click', async () => {
+          retry.disabled = true;
+          try {
+            const response = await fetch(`/feishu/recordings/${encodeURIComponent(task.id)}/retry`, {method: 'POST'});
+            if (!response.ok) throw new Error();
+            await refresh();
+          } catch {
+            retry.disabled = false;
+            detail.textContent = '重试请求失败，请刷新任务状态后再试。';
+          }
+        });
+        actions.append(retry);
+      }
+      item.append(heading, detail, actions);
+      return item;
+    }
+
+    async function refresh() {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const response = await fetch('/feishu/recordings', {cache: 'no-store'});
+        if (!response.ok) throw new Error();
+        const tasks = await response.json();
+        const next = JSON.stringify(tasks);
+        if (next !== snapshot) items.replaceChildren(...tasks.map(recording));
+        snapshot = next;
+        const message = tasks.length ? `最近 ${tasks.length} 条` : '还没有录音。在飞书单聊里给 Twin 发一份录音文件。';
+        if (notice.textContent !== message) notice.textContent = message;
+      } catch {
+        notice.textContent = '暂时无法读取录音任务。';
+      } finally {
+        refreshing = false;
+      }
+    }
+
+    refresh();
+    setInterval(() => { if (!document.hidden) refresh(); }, 3000);
+  </script>
+</body>
+</html>

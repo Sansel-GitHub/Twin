@@ -5,7 +5,7 @@ modules:
   - id: config
     purpose: 环境配置与目录布局
     entry: twin/config.py
-    config_keys: [TWIN_DATA_DIR, TWIN_DB_URL, TWIN_QDRANT_PATH, TWIN_GATEWAY_BASE_URL, TWIN_GATEWAY_API_KEY, TWIN_LOCAL_CHAT_MODEL, TWIN_LOCAL_EMBED_MODEL, TWIN_CLOUD_CHAT_MODEL, FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_VERIFICATION_TOKEN]
+    config_keys: [TWIN_DATA_DIR, TWIN_DB_URL, TWIN_QDRANT_PATH, TWIN_GATEWAY_BASE_URL, TWIN_GATEWAY_API_KEY, TWIN_LOCAL_CHAT_MODEL, TWIN_LOCAL_EMBED_MODEL, TWIN_CLOUD_CHAT_MODEL, FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID, FEISHU_VERIFICATION_TOKEN]
     depends: []
   - id: db
     purpose: SQLite 引擎与建表
@@ -28,20 +28,35 @@ modules:
     config_keys: []
     depends: [models, events]
   - id: gateway
-    purpose: OpenAI 兼容网关客户端（chat / embeddings / models）
+    purpose: OpenAI 兼容客户端，支持内置和外置网关
     entry: twin/gateway.py
-    config_keys: [TWIN_GATEWAY_BASE_URL, TWIN_GATEWAY_API_KEY]
+    config_keys: [TWIN_GATEWAY_MODE, TWIN_GATEWAY_BASE_URL, TWIN_GATEWAY_API_KEY]
     depends: [config]
+  - id: model_gateway
+    purpose: 模型发现、OpenAI 兼容转发、流式响应和 SQLite 调用记录
+    entry: twin/model_gateway.py
+    config_keys: [TWIN_LOCAL_MODEL_BASE_URL, TWIN_LOCAL_MODEL_API_KEY, TWIN_LOCAL_CHAT_UPSTREAM_MODEL, TWIN_LOCAL_EMBED_UPSTREAM_MODEL, TWIN_DEEPSEEK_API_KEY, TWIN_CLOUD_CHAT_UPSTREAM_MODEL]
+    depends: [config, db, gateway]
   - id: knowledge
     purpose: Qdrant 四命名空间（me/books/method/benchmark）
     entry: twin/knowledge.py
     config_keys: [TWIN_QDRANT_PATH, TWIN_LOCAL_EMBED_MODEL]
     depends: [gateway]
+  - id: tools
+    purpose: 本地工具登记、状态检查、文件产物、持久化任务执行
+    entry: twin/tools
+    config_keys: [TWIN_DATA_DIR, TWIN_TOOLS_TOKEN]
+    depends: [db, tasks]
+  - id: feishu
+    purpose: 飞书长连接收件、录音下载、转写和按阶段回传
+    entry: twin/feishu
+    config_keys: [FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID, FEISHU_VERIFICATION_TOKEN]
+    depends: [tools, tasks, db]
   - id: api
-    purpose: HTTP 接口（健康、任务、路由、事件、飞书）
+    purpose: HTTP 接口（健康、任务、路由、事件、飞书、Tools 广场）
     entry: twin/api
     config_keys: [FEISHU_VERIFICATION_TOKEN]
-    depends: [tasks, gateway, knowledge]
+    depends: [tasks, gateway, model_gateway, knowledge, tools, feishu]
   - id: main
     purpose: 应用装配与启动/关闭生命周期
     entry: twin/main.py

@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "audio.transcribe",
+  "version": "1.0.0",
+  "name": "本地录音转写",
+  "description": "用 FFmpeg 解码音频，用本机 Whisper 生成带时间戳的逐字稿。",
+  "entrypoint": "run.py",
+  "timeout_seconds": 7200,
+  "executables": ["ffmpeg", "whisper-cli"],
+  "file_inputs": ["media"],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "language": {"type": "string", "pattern": "^(auto|[a-z]{2,3})$"},
+      "timestamps": {"type": "boolean"}
+    },
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["language", "duration_seconds", "segment_count"],
+    "properties": {
+      "language": {"type": "string"},
+      "duration_seconds": {"type": "number", "minimum": 0},
+      "segment_count": {"type": "integer", "minimum": 0}
+    },
+    "additionalProperties": false
+  }
+}

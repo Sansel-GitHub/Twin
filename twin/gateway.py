@@ -4,7 +4,9 @@ import httpx
 
 
 class GatewayError(RuntimeError):
-    pass
+    def __init__(self, message: str, status: int = 502):
+        super().__init__(message)
+        self.status = status
 
 
 class GatewayClient:
@@ -15,16 +17,19 @@ class GatewayClient:
         base_url: str,
         api_key: str = "",
         timeout: float = 120.0,
+        transport: Optional[httpx.AsyncBaseTransport] = None,
     ) -> None:
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = "Bearer %s" % api_key
         self._client = httpx.AsyncClient(
-            base_url=base_url.rstrip("/"), headers=headers, timeout=timeout
+            base_url=base_url.rstrip("/"), headers=headers, timeout=timeout,
+            transport=transport,
         )
 
-    async def list_models(self) -> List[Dict[str, Any]]:
-        response = await self._request("GET", "/v1/models")
+    async def list_models(self, timeout: Optional[float] = None) -> List[Dict[str, Any]]:
+        options = {"timeout": timeout} if timeout is not None else {}
+        response = await self._request("GET", "/v1/models", **options)
         return response.get("data", [])
 
     async def chat(
@@ -73,11 +78,16 @@ class GatewayClient:
     async def _request(self, method: str, path: str, **kwargs: Any) -> Dict[str, Any]:
         try:
             response = await self._client.request(method, path, **kwargs)
+        except httpx.TimeoutException as exc:
+            raise GatewayError("网关请求超时", 504) from exc
         except httpx.HTTPError as exc:
-            raise GatewayError("gateway unreachable: %s" % exc) from exc
+            raise GatewayError("无法连接模型网关", 503) from exc
         if response.status_code >= 400:
-            raise GatewayError(
-                "gateway %s %s → %s: %s"
-                % (method, path, response.status_code, response.text[:500])
-            )
-        return response.json()
+            raise GatewayError(f"网关返回 HTTP {response.status_code}", response.status_code)
+        try:
+            result = response.json()
+        except ValueError as exc:
+            raise GatewayError("网关返回了无法解析的数据") from exc
+        if not isinstance(result, dict):
+            raise GatewayError("网关响应格式异常")
+        return result

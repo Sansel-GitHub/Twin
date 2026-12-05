@@ -11,7 +11,8 @@ async def healthz(request: Request):
     return {
         "status": "ok",
         "version": __version__,
-        "gateway": settings.gateway_base_url,
+        "gateway": "/v1" if settings.use_embedded_gateway else settings.gateway_base_url,
+        "gateway_mode": "embedded" if settings.use_embedded_gateway else "external",
         "models": {
             "local_chat": settings.local_chat_model,
             "local_embed": settings.local_embed_model,

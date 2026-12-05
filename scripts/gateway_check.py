@@ -2,9 +2,9 @@
 
 import argparse
 import asyncio
-import os
 import sys
 
+from twin.config import Settings
 from twin.gateway import GatewayClient, GatewayError
 
 
@@ -24,6 +24,9 @@ async def run(args) -> int:
             print("模型列表失败:", exc)
             failures += 1
 
+        if not args.inference:
+            return int(failures > 0)
+
         try:
             text = await client.chat_text(
                 args.chat_model, "用一句话确认你在工作。", max_tokens=32
@@ -36,7 +39,7 @@ async def run(args) -> int:
         try:
             vector = (await client.embed(args.embed_model, ["测试文本"]))[0]
             print("embed ok: %d 维" % len(vector))
-        except GatewayError as exc:
+        except (GatewayError, IndexError) as exc:
             print("embed 失败:", exc)
             failures += 1
     finally:
@@ -47,20 +50,22 @@ async def run(args) -> int:
 
 
 def main() -> None:
+    settings = Settings.from_env()
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--base-url",
-        default=os.getenv("TWIN_GATEWAY_BASE_URL", "http://127.0.0.1:2333"),
+        default="http://127.0.0.1:2345" if settings.use_embedded_gateway else settings.gateway_base_url,
     )
-    parser.add_argument("--api-key", default=os.getenv("TWIN_GATEWAY_API_KEY", ""))
+    parser.add_argument("--api-key", default=settings.tools_token if settings.use_embedded_gateway else settings.gateway_api_key)
     parser.add_argument(
         "--chat-model",
-        default=os.getenv("TWIN_LOCAL_CHAT_MODEL", "gemma-4-e4b-it-mlx"),
+        default=settings.local_chat_model,
     )
     parser.add_argument(
         "--embed-model",
-        default=os.getenv("TWIN_LOCAL_EMBED_MODEL", "text-embedding-bge-m3"),
+        default=settings.local_embed_model,
     )
+    parser.add_argument("--inference", action="store_true", help="同时执行固定聊天与向量化样例")
     sys.exit(asyncio.run(run(parser.parse_args())))
 
 

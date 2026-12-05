@@ -1,0 +1,170 @@
+import asyncio
+import fcntl
+import json
+import logging
+from contextlib import asynccontextmanager, suppress
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import NAMESPACE_URL, uuid5
+
+import httpx
+from sqlalchemy import select, update
+
+from twin.feishu.client import FeishuClient, FeishuError, MAX_RECORDING_BYTES
+from twin.feishu.inbox import RECORDING_TASK
+from twin.models import Task
+from twin.tools.registry import ToolError, ToolNotFound
+from twin.tools.service import ToolService
+
+logger = logging.getLogger(__name__)
+ACTIVE_LIMIT = 4
+
+
+class RecordingWorkflow:
+    def __init__(self, data_dir: Path, tools: ToolService, client: FeishuClient):
+        self.lock_path = data_dir / ".feishu-recordings.lock"
+        self.tools = tools
+        self.client = client
+        self.sessions = tools.session_factory
+        self.tasks = tools.tasks
+
+    @asynccontextmanager
+    async def worker(self):
+        if not self.client.configured:
+            yield
+            return
+
+        with self.lock_path.open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                yield
+                return
+            with self.sessions() as session:
+                session.execute(update(Task).where(Task.type == RECORDING_TASK, Task.status == "running")
+                                .values(status="retrying"))
+                session.commit()
+            loop = asyncio.create_task(self._serve(), name="twin-feishu-recordings")
+            try:
+                yield
+            finally:
+                loop.cancel()
+                with suppress(asyncio.CancelledError):
+                    await loop
+
+    async def _serve(self) -> None:
+        active = set()
+        try:
+            while True:
+                active = {job for job in active if not job.done()}
+                if len(active) < ACTIVE_LIMIT:
+                    with self.sessions() as session:
+                        queued = session.scalars(select(Task).where(
+                            Task.type == RECORDING_TASK, Task.status.in_(("queued", "retrying")),
+                        ).order_by(Task.created_at, Task.id).limit(ACTIVE_LIMIT - len(active))).all()
+                        for task in queued:
+                            await self.tasks.transition(session, task, "running")
+                            active.add(asyncio.create_task(self._run(task)))
+                await asyncio.sleep(0.15)
+        finally:
+            for job in active:
+                job.cancel()
+            await asyncio.gather(*active, return_exceptions=True)
+
+    async def _run(self, task: Task) -> None:
+        try:
+            await self._advance(task)
+        except (FeishuError, ToolError, httpx.HTTPError, OSError) as exc:
+            error = str(exc) if isinstance(exc, (FeishuError, ToolError)) else "飞书连接或文件读写失败，可从 Twin 重试。"
+            await self._fail(task, error)
+        except Exception:
+            logger.exception("recording workflow failed for %s", task.id)
+            await self._fail(task, "录音处理遇到内部错误，可在 Twin 查看任务后重试。")
+
+    async def _fail(self, task: Task, error: str) -> None:
+        with self.sessions() as session:
+            current = session.get(Task, task.id)
+            await self.tasks.transition(session, current, "failed", error=error[:500])
+        payload = json.loads(task.input_json)
+        try:
+            await self.client.reply(payload["message_id"], reply_uuid(task.id, f"failure-{task.attempts}"), "text",
+                                    {"text": f"录音处理失败。{error[:300]}\nTwin 任务：{task.id}"})
+        except (FeishuError, httpx.HTTPError):
+            logger.warning("could not send recording failure reply for %s", task.id)
+
+    async def _advance(self, task: Task) -> None:
+        info = json.loads(task.input_json)
+        data = json.loads(task.output_json)
+        message_id = info["message_id"]
+        if task.stage == "acknowledge":
+            await self.client.reply(message_id, reply_uuid(task.id, "received"), "text", {"text": "已收到，正在本机转写。"})
+            self._checkpoint(task, "download", data)
+
+        if task.stage == "download":
+            # 下载成功后即使进程退出，原文件也能按稳定 ID 找回。
+            try:
+                self.tools.artifacts.path(task.id)
+            except ToolNotFound:
+                async with self.client.download(message_id, info["file_key"]) as chunks:
+                    await self.tools.artifacts.upload(info["filename"], chunks, artifact_id=task.id,
+                                                      max_bytes=MAX_RECORDING_BYTES)
+            data["source_artifact_id"] = task.id
+            self._checkpoint(task, "transcribe", data)
+
+        if task.stage == "transcribe":
+            child = await self._transcription_task(task, data)
+            data["tool_task_id"] = child.id
+            data["transcript_artifacts"] = json.loads(child.output_json)["artifacts"]
+            if "transcript" not in data["transcript_artifacts"]:
+                raise ToolError("转写工具未交付 transcript 文件。")
+            self._checkpoint(task, "upload_reply", data)
+
+        if task.stage == "upload_reply":
+            transcript = self.tools.artifacts.path(data["transcript_artifacts"]["transcript"])
+            data["reply_file_key"] = await self.client.upload_transcript(transcript)
+            self._checkpoint(task, "reply", data)
+
+        if task.stage == "reply":
+            await self.client.reply(message_id, reply_uuid(task.id, "transcript"), "file", {"file_key": data["reply_file_key"]})
+            with self.sessions() as session:
+                current = session.get(Task, task.id)
+                await self.tasks.transition(session, current, "succeeded", stage="done", output=data)
+
+    def _checkpoint(self, task: Task, stage: str, data: dict) -> None:
+        payload = json.dumps(data, ensure_ascii=False)
+        with self.sessions() as session:
+            current = session.get(Task, task.id)
+            current.stage = stage
+            current.output_json = payload
+            current.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            session.commit()
+        task.stage = stage
+        task.output_json = payload
+
+    async def _transcription_task(self, parent: Task, data: dict) -> Task:
+        with self.sessions() as session:
+            child = session.get(Task, data["tool_task_id"]) if "tool_task_id" in data else None
+            if child is None or child.status == "failed":
+                tool = self.tools.registry.require("audio.transcribe", "workflow")
+                child_id = uuid5(NAMESPACE_URL, f"twin:recording:{parent.id}:{tool.manifest.version}").hex
+                child = session.get(Task, child_id)
+                if child is None:
+                    child = self.tools.submit(session, "audio.transcribe", {"timestamps": True},
+                                              {"media": data["source_artifact_id"]}, caller="workflow", task_id=child_id)
+                elif child.status == "failed" and parent.attempts > 1:
+                    await self.tools.retry(session, child)
+            data["tool_task_id"] = child.id
+        self._checkpoint(parent, "transcribe", data)
+
+        while True:
+            with self.sessions() as session:
+                child = self.tools.get_task(session, data["tool_task_id"])
+                if child.status == "succeeded":
+                    return child
+                if child.status in {"failed", "cancelled"}:
+                    raise ToolError(child.error or "转写工具未完成，可在 Tools 广场检查工具状态。")
+            await asyncio.sleep(0.25)
+
+
+def reply_uuid(task_id: str, purpose: str) -> str:
+    return uuid5(NAMESPACE_URL, f"twin:feishu:reply:{task_id}:{purpose}").hex

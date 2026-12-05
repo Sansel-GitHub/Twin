@@ -34,8 +34,11 @@ class TaskService:
         title: Optional[str] = None,
         payload: Optional[Dict[str, Any]] = None,
         stage: str = "queued",
+        *,
+        task_id: Optional[str] = None,
     ) -> Task:
         task = Task(
+            id=task_id,
             type=task_type,
             title=title or "",
             stage=stage,

@@ -10,6 +10,7 @@ except ImportError:
     pass
 
 ROOT = Path(__file__).resolve().parent.parent
+LEGACY_GATEWAY_URL = "http://127.0.0.1:2333"
 
 
 @dataclass
@@ -26,6 +27,27 @@ class Settings:
     feishu_app_id: str = ""
     feishu_app_secret: str = ""
     feishu_verification_token: str = ""
+    tools_token: str = ""
+    feishu_owner_open_id: str = ""
+    gateway_mode: str = ""
+    local_model_base_url: str = "http://127.0.0.1:11434/v1"
+    local_model_api_key: str = ""
+    local_chat_upstream_model: str = "gemma4:e2b"
+    local_embed_upstream_model: str = "bge-m3"
+    deepseek_api_key: str = ""
+    cloud_chat_upstream_model: str = "deepseek-flash"
+
+    @property
+    def use_embedded_gateway(self) -> bool:
+        if self.gateway_mode:
+            if self.gateway_mode not in {"embedded", "external"}:
+                raise ValueError("TWIN_GATEWAY_MODE must be embedded or external")
+            return self.gateway_mode == "embedded"
+        return self.gateway_base_url.rstrip("/") in {"", LEGACY_GATEWAY_URL}
+
+    @property
+    def tools_dir(self) -> Path:
+        return self.data_dir / "tools"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -39,19 +61,28 @@ class Settings:
             qdrant_enabled=os.getenv("TWIN_QDRANT_ENABLED", "1").lower()
             not in ("0", "false", "no"),
             gateway_base_url=os.getenv(
-                "TWIN_GATEWAY_BASE_URL", "http://127.0.0.1:2333"
+                "TWIN_GATEWAY_BASE_URL", LEGACY_GATEWAY_URL
             ).rstrip("/"),
             gateway_api_key=os.getenv("TWIN_GATEWAY_API_KEY", ""),
             local_chat_model=os.getenv(
-                "TWIN_LOCAL_CHAT_MODEL", "gemma-4-e4b-it-mlx"
+                "TWIN_LOCAL_CHAT_MODEL", "gemma4:e2b"
             ),
             local_embed_model=os.getenv(
-                "TWIN_LOCAL_EMBED_MODEL", "text-embedding-bge-m3"
+                "TWIN_LOCAL_EMBED_MODEL", "bge-m3"
             ),
-            cloud_chat_model=os.getenv("TWIN_CLOUD_CHAT_MODEL", "deepseek-v3"),
+            cloud_chat_model=os.getenv("TWIN_CLOUD_CHAT_MODEL", "deepseek-flash"),
             feishu_app_id=os.getenv("FEISHU_APP_ID", ""),
             feishu_app_secret=os.getenv("FEISHU_APP_SECRET", ""),
             feishu_verification_token=os.getenv("FEISHU_VERIFICATION_TOKEN", ""),
+            tools_token=os.getenv("TWIN_TOOLS_TOKEN", ""),
+            feishu_owner_open_id=os.getenv("FEISHU_OWNER_OPEN_ID", ""),
+            gateway_mode=os.getenv("TWIN_GATEWAY_MODE", ""),
+            local_model_base_url=os.getenv("TWIN_LOCAL_MODEL_BASE_URL", "http://127.0.0.1:11434/v1"),
+            local_model_api_key=os.getenv("TWIN_LOCAL_MODEL_API_KEY", ""),
+            local_chat_upstream_model=os.getenv("TWIN_LOCAL_CHAT_UPSTREAM_MODEL", "gemma4:e2b"),
+            local_embed_upstream_model=os.getenv("TWIN_LOCAL_EMBED_UPSTREAM_MODEL", "bge-m3"),
+            deepseek_api_key=os.getenv("TWIN_DEEPSEEK_API_KEY", ""),
+            cloud_chat_upstream_model=os.getenv("TWIN_CLOUD_CHAT_UPSTREAM_MODEL", "deepseek-flash"),
         )
 
     def ensure_dirs(self) -> None:

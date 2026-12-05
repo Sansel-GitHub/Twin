@@ -4,6 +4,22 @@ def test_health(client):
     assert response.json()["status"] == "ok"
 
 
+def test_shutdown_releases_local_index(settings):
+    from fastapi.testclient import TestClient
+    from qdrant_client import QdrantClient
+
+    from twin.main import create_app
+
+    settings.qdrant_enabled = True
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/healthz").json()["qdrant_enabled"]
+    index = QdrantClient(path=str(settings.qdrant_path))
+    try:
+        assert index.collection_exists("twin_me")
+    finally:
+        index.close()
+
+
 def test_default_routes_seeded(client):
     routes = client.get("/api/routes").json()
     task_types = {route["task_type"] for route in routes}
@@ -39,10 +55,13 @@ def test_task_lifecycle(client):
     assert any(task["id"] == task_id for task in listed)
 
 
-def test_route_update(client):
+def test_route_update(client, settings):
+    settings.tools_token = "route-test-token"
+    assert client.put("/api/routes/create", json={"primary_model": "cloud-x"}).status_code == 403
     updated = client.put(
         "/api/routes/create",
         json={"primary_model": "cloud-x", "fallback_models": ["cloud-y"]},
+        headers={"Authorization": "Bearer route-test-token"},
     )
     assert updated.status_code == 200
     fetched = client.get("/api/routes/create").json()
@@ -50,19 +69,26 @@ def test_route_update(client):
     assert fetched["fallback_models"] == ["cloud-y"]
 
 
-def test_feishu_url_verification(client):
-    response = client.post(
-        "/feishu/events", json={"type": "url_verification", "challenge": "abc"}
-    )
+def test_feishu_url_verification(client, settings):
+    payload = {"type": "url_verification", "challenge": "abc", "token": "callback-token"}
+    assert client.post("/feishu/events", json=payload).status_code == 503
+    settings.feishu_verification_token = "callback-token"
+    assert client.post("/feishu/events", json={**payload, "token": "wrong"}).status_code == 403
+    response = client.post("/feishu/events", json=payload)
     assert response.json() == {"challenge": "abc"}
 
 
-def test_feishu_message_creates_task(client):
+def test_feishu_message_creates_task(client, settings):
+    settings.feishu_verification_token = "callback-token"
+    settings.feishu_owner_open_id = "ou_owner"
     payload = {
         "schema": "2.0",
-        "header": {"event_type": "im.message.receive_v1"},
+        "header": {"event_type": "im.message.receive_v1", "token": "callback-token"},
         "event": {
+            "sender": {"sender_type": "user", "sender_id": {"open_id": "ou_owner"}},
             "message": {
+                "message_id": "om_text",
+                "chat_type": "p2p",
                 "message_type": "text",
                 "content": '{"text": "今天想到一个观点：品牌是信任的容器"}',
             }
@@ -70,6 +96,7 @@ def test_feishu_message_creates_task(client):
     }
     response = client.post("/feishu/events", json=payload)
     assert response.status_code == 200
+    assert client.post("/feishu/events", json=payload).status_code == 200
 
     tasks = client.get("/api/tasks").json()
-    assert any(task["type"] == "ingest" for task in tasks)
+    assert len([task for task in tasks if task["type"] == "ingest"]) == 1

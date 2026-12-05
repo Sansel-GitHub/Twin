@@ -6,8 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from twin.db import get_session
+from twin.feishu.inbox import RECORDING_TASK
 from twin.models import Task
 from twin.tasks import InvalidTransition
+from twin.tools.service import TOOL_TASK_TYPE
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
@@ -44,6 +46,8 @@ def serialize(task: Task) -> Dict[str, Any]:
 def create_task(
     body: TaskCreate, request: Request, session: Session = Depends(get_session)
 ):
+    if body.type in {TOOL_TASK_TYPE, RECORDING_TASK}:
+        raise HTTPException(status_code=422, detail="use the corresponding integration to create this task")
     service = request.app.state.task_service
     task = service.create(
         session, body.type, title=body.title, payload=body.payload, stage=body.stage
@@ -83,6 +87,8 @@ async def transition(
     task = session.get(Task, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="task not found")
+    if task.type in {TOOL_TASK_TYPE, RECORDING_TASK}:
+        raise HTTPException(status_code=409, detail="this task is managed by a background worker")
     service = request.app.state.task_service
     try:
         task = await service.transition(

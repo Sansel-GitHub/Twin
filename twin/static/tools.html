@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tools 广场 · Twin</title>
+  <style>
+    :root { color-scheme: light dark; --background: #f6f7f4; --panel: #fff; --ink: #202b28; --muted: #52615c; --line: #d9e1da; --good: #136642; --warn: #9b4c1a; }
+    @media (prefers-color-scheme: dark) { :root { --background: #17201d; --panel: #212b27; --ink: #ecf3ee; --muted: #b3c2b7; --line: #45524a; --good: #8cdfb0; --warn: #ffb584; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--background); color: var(--ink); font: 15px/1.6 system-ui, sans-serif; }
+    main { width: min(1040px, calc(100% - 36px)); margin: 48px auto; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    h1 { margin: 0; font-size: clamp(26px, 4vw, 37px); letter-spacing: -.04em; }
+    button { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); cursor: pointer; padding: 7px 14px; white-space: nowrap; font: inherit; }
+    p { margin: 8px 0 20px; color: var(--muted); }
+    .table { border: 1px solid var(--line); border-radius: 12px; overflow: auto; background: var(--panel); }
+    table { border-collapse: collapse; width: 100%; text-align: left; }
+    th, td { border-bottom: 1px solid var(--line); padding: 13px 16px; vertical-align: top; }
+    th { color: var(--muted); font-weight: 550; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+    .ready { color: var(--good); }
+    .unavailable { color: var(--warn); }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>Tools 广场</h1><button id="refresh" type="button">刷新</button></header>
+    <p><a href="/">管理首页</a> · <a href="/feishu/inbox">查看飞书录音</a></p>
+    <p id="status" role="status">正在读取工具注册表…</p>
+    <div class="table" id="catalog" hidden>
+      <table aria-label="Twin 已注册工具">
+        <thead><tr><th scope="col">工具</th><th scope="col">状态</th><th scope="col">执行</th><th scope="col">获准调用方</th></tr></thead>
+        <tbody id="tools"></tbody>
+      </table>
+    </div>
+  </main>
+  <script>
+    const catalog = document.querySelector('#catalog');
+    const rows = document.querySelector('#tools');
+    const status = document.querySelector('#status');
+    const stateNames = {ready: '可调用', disabled: '已停用', unavailable: '不可用'};
+    const callerNames = {owner_api: '本人 API', workflow: '内部工作流'};
+    let busy = false;
+    let lastSnapshot;
+
+    function cell(row, title, note, className = '') {
+      const td = row.insertCell();
+      td.textContent = title;
+      td.className = className;
+      if (note) {
+        const caption = document.createElement('small');
+        caption.textContent = note;
+        td.append(caption);
+      }
+    }
+
+    async function refresh() {
+      if (busy) return;
+      busy = true;
+      try {
+        const response = await fetch('/api/tools', {cache: 'no-store'});
+        if (!response.ok) throw new Error();
+        const tools = await response.json();
+        const snapshot = JSON.stringify(tools);
+        if (snapshot !== lastSnapshot) {
+          rows.replaceChildren();
+          for (const tool of tools) {
+            const row = rows.insertRow();
+            const detail = [tool.name && tool.id, tool.version, tool.description].filter(Boolean).join(' · ');
+            cell(row, tool.name || tool.id, detail);
+            cell(row, stateNames[tool.status] || '未知', tool.reason, tool.status);
+            const dependencies = (tool.executables || []).join(', ');
+            const network = tool.network ? '声明需要网络' : '声明本地处理';
+            cell(row, tool.execution ? '本机进程' : '—', tool.execution && [network, dependencies].filter(Boolean).join(' · '));
+            cell(row, (tool.allowed_callers || []).map(caller => callerNames[caller] || caller).join(' / ') || '—');
+          }
+        }
+        lastSnapshot = snapshot;
+        catalog.hidden = tools.length === 0;
+        const message = tools.length ? `${tools.length} 项工具` : '还没有注册工具。在 Mac mini 上用注册命令添加工具后，这里会自动显示。';
+        if (status.textContent !== message) status.textContent = message;
+      } catch {
+        catalog.hidden = true;
+        status.textContent = '暂时无法读取工具注册表。';
+      } finally {
+        busy = false;
+      }
+    }
+
+    document.querySelector('#refresh').addEventListener('click', refresh);
+    refresh();
+    setInterval(() => { if (!document.hidden) refresh(); }, 3000);
+  </script>
+</body>
+</html>
