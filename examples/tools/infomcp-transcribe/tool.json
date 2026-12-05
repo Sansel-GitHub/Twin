@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "audio.transcribe",
+  "version": "1.1.0",
+  "name": "本地录音转写（infomcp / SenseVoice）",
+  "description": "调用本机 infomcp 的 SenseVoice 引擎把录音或视频转成带时间戳的逐字稿，全程离线、音频不出机器。",
+  "entrypoint": "run.py",
+  "timeout_seconds": 3600,
+  "executables": ["ffmpeg"],
+  "network": false,
+  "file_inputs": ["media"],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "language": {"type": "string", "pattern": "^(auto|[a-z]{2,3})$"},
+      "timestamps": {"type": "boolean"}
+    },
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["language", "duration_seconds", "segment_count"],
+    "properties": {
+      "language": {"type": "string"},
+      "duration_seconds": {"type": "number", "minimum": 0},
+      "segment_count": {"type": "integer", "minimum": 0}
+    },
+    "additionalProperties": false
+  }
+}

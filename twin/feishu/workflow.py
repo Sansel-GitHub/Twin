@@ -11,7 +11,7 @@ import httpx
 from sqlalchemy import select, update
 
 from twin.feishu.client import FeishuClient, FeishuError, MAX_RECORDING_BYTES
-from twin.feishu.inbox import RECORDING_TASK
+from twin.feishu.inbox import LINK_TASK, RECORDING_TASK
 from twin.models import Task
 from twin.tools.registry import ToolError, ToolNotFound
 from twin.tools.service import ToolService
@@ -60,7 +60,7 @@ class RecordingWorkflow:
                 if len(active) < ACTIVE_LIMIT:
                     with self.sessions() as session:
                         queued = session.scalars(select(Task).where(
-                            Task.type == RECORDING_TASK, Task.status.in_(("queued", "retrying")),
+                            Task.type.in_((RECORDING_TASK, LINK_TASK)), Task.status.in_(("queued", "retrying")),
                         ).order_by(Task.created_at, Task.id).limit(ACTIVE_LIMIT - len(active))).all()
                         for task in queued:
                             await self.tasks.transition(session, task, "running")
@@ -96,11 +96,21 @@ class RecordingWorkflow:
         info = json.loads(task.input_json)
         data = json.loads(task.output_json)
         message_id = info["message_id"]
+        is_link = task.type == LINK_TASK
         if task.stage == "acknowledge":
-            await self.client.reply(message_id, reply_uuid(task.id, "received"), "text", {"text": "已收到，正在本机转写。"})
-            self._checkpoint(task, "download", data)
+            text = "已收到链接，正在本机下载并转写。" if is_link else "已收到，正在本机转写。"
+            await self.client.reply(message_id, reply_uuid(task.id, "received"), "text", {"text": text})
+            self._checkpoint(task, "transcribe_link" if is_link else "download", data)
 
-        if task.stage == "download":
+        if is_link and task.stage == "transcribe_link":
+            child = await self._link_task(task, info["url"])
+            data["tool_task_id"] = child.id
+            data["transcript_artifacts"] = json.loads(child.output_json)["artifacts"]
+            if "transcript" not in data["transcript_artifacts"]:
+                raise ToolError("链接转写工具未交付 transcript 文件。")
+            self._checkpoint(task, "upload_reply", data)
+
+        if not is_link and task.stage == "download":
             # 下载成功后即使进程退出，原文件也能按稳定 ID 找回。
             try:
                 self.tools.artifacts.path(task.id)
@@ -111,7 +121,7 @@ class RecordingWorkflow:
             data["source_artifact_id"] = task.id
             self._checkpoint(task, "transcribe", data)
 
-        if task.stage == "transcribe":
+        if not is_link and task.stage == "transcribe":
             child = await self._transcription_task(task, data)
             data["tool_task_id"] = child.id
             data["transcript_artifacts"] = json.loads(child.output_json)["artifacts"]
@@ -163,6 +173,28 @@ class RecordingWorkflow:
                     return child
                 if child.status in {"failed", "cancelled"}:
                     raise ToolError(child.error or "转写工具未完成，可在 Tools 广场检查工具状态。")
+            await asyncio.sleep(0.25)
+
+
+    async def _link_task(self, parent: Task, url: str) -> Task:
+        with self.sessions() as session:
+            tool = self.tools.registry.require("media.transcribe_link", "workflow")
+            child_id = uuid5(NAMESPACE_URL, f"twin:link:{parent.id}:{tool.manifest.version}").hex
+            child = session.get(Task, child_id)
+            if child is None:
+                child = self.tools.submit(session, "media.transcribe_link",
+                                          {"url": url, "timestamps": True}, {},
+                                          caller="workflow", task_id=child_id)
+            elif child.status == "failed" and parent.attempts > 1:
+                await self.tools.retry(session, child)
+
+        while True:
+            with self.sessions() as session:
+                child = self.tools.get_task(session, child_id)
+                if child.status == "succeeded":
+                    return child
+                if child.status in {"failed", "cancelled"}:
+                    raise ToolError(child.error or "链接转写工具未完成，可在 Tools 广场检查工具状态。")
             await asyncio.sleep(0.25)
 
 

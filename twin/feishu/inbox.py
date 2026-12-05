@@ -9,8 +9,25 @@ from sqlalchemy.orm import Session
 from twin.models import Item, Task
 
 RECORDING_TASK = "feishu.recording"
+LINK_TASK = "feishu.link"
 MEDIA_SUFFIXES = {".m4a", ".mp3", ".wav", ".aac", ".flac", ".ogg", ".opus", ".amr", ".mp4", ".mov", ".webm", ".mkv"}
 RESOURCE_KEY = re.compile(r"[a-zA-Z0-9_-]{1,180}")
+URL_PATTERN = re.compile(r"https?://[^\s\u3000<>\"'）)】]+")
+
+
+def extract_url(text: str) -> str:
+    match = URL_PATTERN.search(text or "")
+    return match.group(0) if match else ""
+
+
+def post_text(content: dict) -> str:
+    """飞书富文本(post)消息：标题 + 各段落里的文字与链接。"""
+    parts = [content.get("title") or ""]
+    for line in content.get("content") or []:
+        for node in line if isinstance(line, list) else []:
+            if isinstance(node, dict):
+                parts.append(str(node.get("href") or node.get("text") or ""))
+    return " ".join(part for part in parts if part)
 
 
 def object_value(value) -> dict:
@@ -59,9 +76,16 @@ def receive_message(session: Session, payload: dict, owner_open_id: str, app_id:
 
 
 def build_task(session: Session, task_id: str, message_id: str, kind: str, content: dict):
-    if kind == "text":
-        text = content.get("text")
-        if isinstance(text, str) and text.strip():
+    if kind in {"text", "post"}:
+        text = content.get("text") if kind == "text" else post_text(content)
+        if not isinstance(text, str) or not text.strip():
+            return None
+        url = extract_url(text)
+        if url:
+            return Task(id=task_id, type=LINK_TASK, stage="acknowledge", title="飞书链接转写",
+                        input_json=json.dumps({"message_id": message_id, "url": url,
+                                               "text": text[:500]}, ensure_ascii=False))
+        if kind == "text":
             item = Item(kind="thought", namespace="me", title=text[:60], source="feishu",
                         meta_json=json.dumps({"text": text, "message_id": message_id}, ensure_ascii=False))
             session.add(item)

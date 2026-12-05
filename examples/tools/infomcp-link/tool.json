@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "media.transcribe_link",
+  "version": "1.0.0",
+  "name": "链接转写（infomcp / B站·YouTube·抖音）",
+  "description": "把视频链接交给本机 infomcp：优先取已有字幕，否则下载音频并用 SenseVoice 转写，产出带时间戳的逐字稿，全程本机完成。",
+  "entrypoint": "run.py",
+  "timeout_seconds": 3600,
+  "executables": ["ffmpeg"],
+  "network": true,
+  "file_inputs": [],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "url": {"type": "string", "pattern": "^https?://"},
+      "language": {"type": "string", "pattern": "^(auto|[a-z]{2,3})$"},
+      "timestamps": {"type": "boolean"}
+    },
+    "required": ["url"],
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["language", "duration_seconds", "segment_count"],
+    "properties": {
+      "language": {"type": "string"},
+      "duration_seconds": {"type": "number", "minimum": 0},
+      "segment_count": {"type": "integer", "minimum": 0}
+    },
+    "additionalProperties": false
+  }
+}

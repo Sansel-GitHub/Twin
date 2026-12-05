@@ -9,7 +9,10 @@ import httpx
 
 API = "https://open.feishu.cn/open-apis"
 TOKEN_URL = "https://accounts.feishu.cn/oauth/v3/token"
-MAX_RECORDING_BYTES = 100_000_000
+# 飞书会话本身允许发大文件（帮助中心说明最高 100 GB），这里是 Twin 自己的保护上限。
+# iPhone 语音备忘录约 1 MB/分钟，2 小时约 120 MB；留到 500 MiB 足够，
+# 但下载产物仍受工具产物存储 512 MiB 的单文件上限约束。
+MAX_RECORDING_BYTES = 500 * 1024 * 1024
 MAX_REPLY_FILE_BYTES = 30_000_000
 
 
@@ -25,7 +28,7 @@ def response_data(response: httpx.Response, operation: str) -> dict:
     if not isinstance(body, dict) or not response.is_success or body.get("code") != 0:
         code = body.get("code") if isinstance(body, dict) else None
         if code == 234037:
-            raise FeishuError("录音超过飞书消息资源的下载上限，请上传较小的录音文件。")
+            raise FeishuError("录音超过 Twin 的 500 MiB 下载上限，请调大 MAX_RECORDING_BYTES 或压缩后重发。")
         suffix = f", Feishu code {code}" if isinstance(code, int) else ""
         raise FeishuError(f"{operation} failed (HTTP {response.status_code}{suffix})")
     return body
@@ -74,7 +77,7 @@ class FeishuClient:
                 raise FeishuError("Feishu attachment response contains no binary file")
             length = response.headers.get("content-length", "")
             if length.isdecimal() and int(length) > MAX_RECORDING_BYTES:
-                raise FeishuError("录音超过飞书消息资源的下载上限，请上传较小的录音文件。")
+                raise FeishuError("录音超过 Twin 的 500 MiB 下载上限，请调大 MAX_RECORDING_BYTES 或压缩后重发。")
             yield response.aiter_bytes(chunk_size=64 * 1024)
 
     async def upload_transcript(self, path: Path) -> str:
