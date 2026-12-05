@@ -1,4 +1,5 @@
 import asyncio
+import os
 import logging
 from time import monotonic
 from typing import Optional
@@ -36,6 +37,8 @@ class ModelGateway:
         self.refreshed_at = -60.0
         self.refresh_lock = asyncio.Lock()
         self.revision = 0
+        # 本地模型闲置多久自动卸载（秒）；0 = 不发 ttl，交给上游默认
+        self.ttl_seconds = int(os.environ.get("TWIN_MODEL_TTL", "120") or 0)
 
     def reload_config(self) -> None:
         providers, self.models = self.config.snapshot()
@@ -141,6 +144,8 @@ class ModelGateway:
         model, provider = await self._resolve(operation, data)
         start = monotonic()
         request_body = {**data, "model": model.upstream_id}
+        if operation == "chat" and model.provider == "local" and self.ttl_seconds > 0:
+            request_body.setdefault("ttl", self.ttl_seconds)
         if probe and operation == "chat" and provider.base_url == "https://api.deepseek.com/v1":
             request_body["thinking"] = {"type": "disabled"}
         try:
@@ -162,8 +167,11 @@ class ModelGateway:
     async def open_stream(self, data: dict):
         model, provider = await self._resolve("chat", data)
         start = monotonic()
+        stream_body = {**data, "model": model.upstream_id}
+        if model.provider == "local" and self.ttl_seconds > 0:
+            stream_body.setdefault("ttl", self.ttl_seconds)
         request = self.client.build_request("POST", f"{provider.base_url}/{ENDPOINTS['chat']}",
-                                            headers=provider.headers(), json={**data, "model": model.upstream_id})
+                                            headers=provider.headers(), json=stream_body)
         response = None
         try:
             response = await self.client.send(request, stream=True)
