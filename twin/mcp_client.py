@@ -40,7 +40,6 @@ class McpServerService:
     def __init__(self, session_factory):
         self.sessions = session_factory
 
-    # ---- 配置 -----------------------------------------------------------
     def list(self) -> list[dict]:
         with self.sessions() as session:
             rows = session.scalars(select(MCPServer).order_by(MCPServer.created_at)).all()
@@ -165,7 +164,6 @@ class McpServerService:
             "updated_at": row.updated_at.isoformat() + "Z",
         }
 
-    # ---- MCP 连接 -------------------------------------------------------
     def _env(self, extra: dict) -> dict:
         env = {key: value for key, value in os.environ.items()
                if key in BASE_ENV_KEYS or key.startswith("LC_")}

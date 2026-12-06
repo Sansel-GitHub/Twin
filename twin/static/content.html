@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>内容管理 · Twin</title>
   <link rel="stylesheet" href="/static/admin.css">
+  <script src="/static/admin.js"></script>
   <style>
     :root { color-scheme: light dark; --bg: #f6f7f3; --surface: #fff; --ink: #1c2822; --muted: #55645b; --line: #dde4de; --green: #15704a; --soft: #edf6ef; --warn: #9e4b1f; --amber: #8a5a12; --score: #15704a; --shadow: 0 18px 50px rgba(20, 40, 28, .18); }
     @media (prefers-color-scheme: dark) { :root { --bg: #18201c; --surface: #232d27; --ink: #eff4ef; --muted: #b0beb2; --line: #415045; --green: #91dfae; --soft: #2d3f33; --warn: #ffba8f; --amber: #ffd18f; --score: #91dfae; --shadow: 0 18px 50px rgba(0, 0, 0, .45); } }
@@ -160,12 +161,7 @@
     let menuItem = null;
     let toastTimer = null;
 
-    const node = (tag, className, text) => {
-      const item = document.createElement(tag);
-      if (className) item.className = className;
-      if (text !== undefined) item.textContent = text;
-      return item;
-    };
+    const { node, formatTime } = Admin;
 
     function notify(message) {
       toast.textContent = message;
@@ -174,29 +170,7 @@
       toastTimer = setTimeout(() => { toast.hidden = true; }, 2800);
     }
 
-    async function request(path, options = {}) {
-      const response = await fetch(path, {...options, cache: 'no-store'});
-      if (!response.ok) {
-        let detail = `HTTP ${response.status}`;
-        try { const payload = await response.json(); if (typeof payload.detail === 'string') detail = payload.detail; } catch {}
-        throw new Error(detail);
-      }
-      return response;
-    }
-
-    async function requestJSON(path, options = {}) {
-      return (await request(path, options)).json();
-    }
-
-    async function requestText(path, options = {}) {
-      return (await request(path, options)).text();
-    }
-
-    const formatTime = value => {
-      const date = new Date(value);
-      if (Number.isNaN(date.getTime())) return '—';
-      return date.toLocaleString('zh-CN', {year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'});
-    };
+    const { request, requestJSON, requestText } = Admin;
     const formatEventTime = value => value ? formatTime(value) : '—';
     const scoreClass = score => score >= 80 ? '' : score >= 60 ? 'mid' : 'low';
     const shorten = (text, limit) => text && text.length > limit ? text.slice(0, limit) + '…' : (text || '');

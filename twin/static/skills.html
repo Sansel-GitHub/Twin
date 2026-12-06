@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Skills · Twin</title>
   <link rel="stylesheet" href="/static/admin.css">
+  <script src="/static/admin.js"></script>
   <style>
     :root { color-scheme: light dark; --background: #f6f7f4; --panel: #fff; --ink: #202b28; --muted: #52615c; --line: #d9e1da; --good: #136642; --warn: #9b4c1a; }
     @media (prefers-color-scheme: dark) { :root { --background: #17201d; --panel: #212b27; --ink: #ecf3ee; --muted: #b3c2b7; --line: #45524a; --good: #8cdfb0; --warn: #ffb584; } }
@@ -68,12 +69,7 @@
     let busy = false;
     let lastSnapshot;
 
-    function node(tag, className, text) {
-      const item = document.createElement(tag);
-      if (className) item.className = className;
-      if (text !== undefined) item.textContent = text;
-      return item;
-    }
+    const { node, requestJSON } = Admin;
 
     function cell(row, title, note) {
       const td = row.insertCell();
@@ -86,9 +82,7 @@
       if (busy) return;
       busy = true;
       try {
-        const response = await fetch('/api/skills', {cache: 'no-store'});
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const skills = await response.json();
+        const skills = await requestJSON('/api/skills');
         const snapshot = JSON.stringify(skills);
         if (snapshot !== lastSnapshot) {
           rows.replaceChildren();
@@ -121,9 +115,7 @@
       dialogBody.replaceChildren(node('p', '', '正在读取…'));
       if (!dialog.open) dialog.showModal();
       try {
-        const response = await fetch(`/api/skills/${encodeURIComponent(id)}`, {cache: 'no-store'});
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const skill = await response.json();
+        const skill = await requestJSON(`/api/skills/${encodeURIComponent(id)}`);
         dialogTitle.textContent = `${skill.name} · ${skill.id}`;
         dialogBody.replaceChildren();
         dialogBody.append(node('p', 'meta-line',

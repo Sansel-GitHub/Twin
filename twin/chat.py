@@ -46,7 +46,6 @@ class ChatService:
         self.media = media
         self.default_model = settings.local_chat_model
 
-    # ---- 会话 -----------------------------------------------------------
     def list_conversations(self) -> list[dict]:
         with self.sessions() as session:
             rows = session.scalars(
@@ -135,7 +134,6 @@ class ChatService:
             "created_at": row.created_at.isoformat() + "Z",
         }
 
-    # ---- 消息 -----------------------------------------------------------
     def append(self, conversation_id: str, role: str, content: str) -> dict:
         message = ChatMessage(conversation_id=conversation_id, role=role, content=content)
         with self.sessions() as session:
@@ -182,7 +180,6 @@ class ChatService:
             raise ChatError("没有可发送的消息")
         return [{"role": "system", "content": SYSTEM_PROMPT}, *messages]
 
-    # ---- 模型 -----------------------------------------------------------
     async def ensure_model(self, model: str) -> str:
         model = (model or self.default_model).strip()
         if not model:

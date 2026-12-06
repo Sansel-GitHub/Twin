@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MCP · Twin</title>
   <link rel="stylesheet" href="/static/admin.css">
+  <script src="/static/admin.js"></script>
   <style>
     :root { color-scheme: light dark; --bg: #f6f7f3; --surface: #fff; --ink: #1c2822; --muted: #55645b; --line: #dde4de; --green: #15704a; --soft: #edf6ef; --warn: #9e4b1f; --shadow: 0 18px 50px rgba(20,40,28,.18); }
     @media (prefers-color-scheme: dark) { :root { --bg: #18201c; --surface: #232d27; --ink: #eff4ef; --muted: #b0beb2; --line: #415045; --green: #91dfae; --soft: #2d3f33; --warn: #ffba8f; --shadow: 0 18px 50px rgba(0,0,0,.45); } }
@@ -193,12 +194,7 @@
     let snapshot = '';
     let toastTimer = null;
 
-    const node = (tag, className, text) => {
-      const item = document.createElement(tag);
-      if (className) item.className = className;
-      if (text !== undefined) item.textContent = text;
-      return item;
-    };
+    const { node, requestJSON } = Admin;
     function notify(message) {
       $('toast').textContent = message;
       $('toast').hidden = false;
@@ -240,9 +236,7 @@
 
     async function refresh() {
       try {
-        const response = await fetch('/api/mcp/status', {cache: 'no-store'});
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
+        const data = await requestJSON('/api/mcp/status');
         const next = JSON.stringify(data);
         if (next !== snapshot) {
           render(data);
@@ -261,13 +255,6 @@
     const transportNames = {stdio: 'stdio', http: 'HTTP'};
     const serverStates = {ready: '可用', error: '连接失败', unchecked: '待测试', disabled: '已停用'};
 
-    async function jsonRequest(path, options = {}) {
-      const response = await fetch(path, {...options, cache: 'no-store'});
-      let payload = null;
-      try { payload = await response.json(); } catch {}
-      if (!response.ok) throw new Error((payload && payload.detail) || `HTTP ${response.status}`);
-      return payload;
-    }
 
     function actionButton(label, action, className = '') {
       const button = node('button', className, label);
@@ -308,7 +295,7 @@
 
     async function loadServers() {
       try {
-        servers = await jsonRequest('/api/mcp/servers');
+        servers = await requestJSON('/api/mcp/servers');
         renderServers();
       } catch (error) {
         notify(`读取外部 MCP 失败：${error.message}`);
@@ -318,7 +305,7 @@
     async function testServer(server) {
       notify(`正在连接 ${server.name}…`);
       try {
-        const data = await jsonRequest(`/api/mcp/servers/${encodeURIComponent(server.id)}/test`, {method: 'POST'});
+        const data = await requestJSON(`/api/mcp/servers/${encodeURIComponent(server.id)}/test`, {method: 'POST'});
         await loadServers();
         notify(`连接成功，发现 ${(data.tools || []).length} 个工具`);
         showTools(data);
@@ -403,7 +390,7 @@
       button.disabled = true;
       button.textContent = '调用中…';
       try {
-        const data = await jsonRequest(`/api/mcp/servers/${encodeURIComponent(callServer.id)}/call`, {
+        const data = await requestJSON(`/api/mcp/servers/${encodeURIComponent(callServer.id)}/call`, {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({tool: $('call-tool').value, arguments: args})
@@ -469,7 +456,7 @@
       };
       try {
         const path = editingId ? `/api/mcp/servers/${encodeURIComponent(editingId)}` : '/api/mcp/servers';
-        await jsonRequest(path, {
+        await requestJSON(path, {
           method: editingId ? 'PUT' : 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify(body)
@@ -485,7 +472,7 @@
     async function deleteServer(server) {
       if (!confirm(`删除外部 MCP 服务「${server.name}」？只删除 Twin 的连接配置，不删除远端数据。`)) return;
       try {
-        await jsonRequest(`/api/mcp/servers/${encodeURIComponent(server.id)}`, {method: 'DELETE'});
+        await requestJSON(`/api/mcp/servers/${encodeURIComponent(server.id)}`, {method: 'DELETE'});
         await loadServers();
         notify('已删除外部 MCP 服务');
       } catch (error) {

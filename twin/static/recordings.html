@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>转写任务 · Twin</title>
   <link rel="stylesheet" href="/static/admin.css">
+  <script src="/static/admin.js"></script>
   <style>
     :root { color-scheme: light dark; --background: #f6f7f4; --panel: #fff; --ink: #202b28; --muted: #52615c; --line: #d9e1da; --link: #136642; }
     @media (prefers-color-scheme: dark) { :root { --background: #17201d; --panel: #212b27; --ink: #ecf3ee; --muted: #b3c2b7; --line: #45524a; --link: #8cdfb0; } }
@@ -30,6 +31,7 @@
     <ul id="items" aria-label="最近的转写任务"></ul>
   </main>
   <script>
+    const { request, requestJSON } = Admin;
     const items = document.querySelector('#items');
     const notice = document.querySelector('#notice');
     const stages = {acknowledge: '接收', download: '下载', transcribe: '转写', upload_reply: '上传逐字稿', reply: '回复飞书', done: '已交付'};
@@ -61,8 +63,7 @@
         retry.addEventListener('click', async () => {
           retry.disabled = true;
           try {
-            const response = await fetch(`/feishu/recordings/${encodeURIComponent(task.id)}/retry`, {method: 'POST'});
-            if (!response.ok) throw new Error();
+            await request(`/feishu/recordings/${encodeURIComponent(task.id)}/retry`, {method: 'POST'});
             await refresh();
           } catch {
             retry.disabled = false;
@@ -79,9 +80,7 @@
       if (refreshing) return;
       refreshing = true;
       try {
-        const response = await fetch('/feishu/recordings', {cache: 'no-store'});
-        if (!response.ok) throw new Error();
-        const tasks = await response.json();
+        const tasks = await requestJSON('/feishu/recordings');
         const next = JSON.stringify(tasks);
         if (next !== snapshot) items.replaceChildren(...tasks.map(recording));
         snapshot = next;

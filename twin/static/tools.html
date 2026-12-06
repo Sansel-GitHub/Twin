@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tools 广场 · Twin</title>
   <link rel="stylesheet" href="/static/admin.css">
+  <script src="/static/admin.js"></script>
   <style>
     :root { color-scheme: light dark; --background: #f6f7f4; --panel: #fff; --ink: #202b28; --muted: #52615c; --line: #d9e1da; --good: #136642; --warn: #9b4c1a; }
     @media (prefers-color-scheme: dark) { :root { --background: #17201d; --panel: #212b27; --ink: #ecf3ee; --muted: #b3c2b7; --line: #45524a; --good: #8cdfb0; --warn: #ffb584; } }
@@ -42,6 +43,7 @@
     </div>
   </main>
   <script>
+    const { requestJSON } = Admin;
     const catalog = document.querySelector('#catalog');
     const rows = document.querySelector('#tools');
     const status = document.querySelector('#status');
@@ -65,9 +67,7 @@
       if (busy) return;
       busy = true;
       try {
-        const response = await fetch('/api/tools', {cache: 'no-store'});
-        if (!response.ok) throw new Error();
-        const tools = await response.json();
+        const tools = await requestJSON('/api/tools');
         const snapshot = JSON.stringify(tools);
         if (snapshot !== lastSnapshot) {
           rows.replaceChildren();

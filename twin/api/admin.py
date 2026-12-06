@@ -1,10 +1,11 @@
+import mimetypes
 import os
 import sys
 from importlib.metadata import PackageNotFoundError, version
 from importlib.util import find_spec
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
 from twin.api.tools import require_owner
@@ -12,6 +13,8 @@ from twin.config import ROOT
 from twin.mcp_catalog import MCP_TOOLS
 
 router = APIRouter(dependencies=[Depends(require_owner)])
+
+STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
 
 
 def _mcp_version() -> str:
@@ -21,10 +24,12 @@ def _mcp_version() -> str:
         return ""
 
 
-@router.get("/static/admin.css", include_in_schema=False)
-def admin_css():
-    return FileResponse(Path(__file__).resolve().parents[1] / "static" / "admin.css",
-                        media_type="text/css")
+@router.get("/static/{name}", include_in_schema=False)
+def static_asset(name: str):
+    path = (STATIC_DIR / name).resolve()
+    if path.parent != STATIC_DIR or not path.is_file():
+        raise HTTPException(status_code=404, detail="static asset not found")
+    return FileResponse(path, media_type=mimetypes.guess_type(path.name)[0])
 
 
 @router.get("/api", include_in_schema=False)

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>API · Twin</title>
   <link rel="stylesheet" href="/static/admin.css">
+  <script src="/static/admin.js"></script>
   <style>
     :root { color-scheme: light dark; --bg: #f6f7f3; --surface: #fff; --ink: #1c2822; --muted: #55645b; --line: #dde4de; --green: #15704a; --soft: #edf6ef; --warn: #9e4b1f; --blue: #2a5d8f; --shadow: 0 18px 50px rgba(20,40,28,.18); }
     @media (prefers-color-scheme: dark) { :root { --bg: #18201c; --surface: #232d27; --ink: #eff4ef; --muted: #b0beb2; --line: #415045; --green: #91dfae; --soft: #2d3f33; --warn: #ffba8f; --blue: #9dc6ee; --shadow: 0 18px 50px rgba(0,0,0,.45); } }
@@ -113,12 +114,7 @@
     let endpoints = [];
     let toastTimer = null;
 
-    const node = (tag, className, text) => {
-      const item = document.createElement(tag);
-      if (className) item.className = className;
-      if (text !== undefined) item.textContent = text;
-      return item;
-    };
+    const { node, requestJSON } = Admin;
     function notify(message) {
       toast.textContent = message;
       toast.hidden = false;
@@ -161,9 +157,7 @@
 
     async function load() {
       try {
-        const response = await fetch('/openapi.json', {cache: 'no-store'});
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const spec = await response.json();
+        const spec = await requestJSON('/openapi.json');
         endpoints = [];
         for (const [path, methods] of Object.entries(spec.paths || {})) {
           for (const [method, operation] of Object.entries(methods || {})) {

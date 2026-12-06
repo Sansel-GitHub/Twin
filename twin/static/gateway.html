@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理后台 · Twin</title>
   <link rel="stylesheet" href="/static/admin.css">
+  <script src="/static/admin.js"></script>
   <style>
     :root { color-scheme: light dark; --bg: #f6f7f3; --surface: #fff; --ink: #1c2822; --muted: #55645b; --line: #dde4de; --green: #15704a; --soft: #edf6ef; --warn: #9e4b1f; }
     @media (prefers-color-scheme: dark) { :root { --bg: #18201c; --surface: #232d27; --ink: #eff4ef; --muted: #b0beb2; --line: #415045; --green: #91dfae; --soft: #2d3f33; --warn: #ffba8f; } }
@@ -140,22 +141,10 @@
     const json = (method, body) => ({method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     const statusNames = {ready: '已连接', unavailable: '不可用', unconfigured: '待配置', unchecked: '待检测', disabled: '已停用', queued: '排队中', running: '运行中', retrying: '重试中', succeeded: '已完成', failed: '失败', cancelled: '已取消'};
 
-    function element(tag, text, style) {
-      const node = document.createElement(tag);
-      if (text !== undefined) node.textContent = text;
-      if (style) node.className = style;
-      return node;
-    }
-
-    async function fetchJson(path, options = {}) {
-      const response = await fetch(path, {...options, cache: 'no-store'});
-      const payload = await response.json();
-      if (!response.ok) throw new Error(typeof payload.detail === 'string' ? payload.detail : `HTTP ${response.status}`);
-      return payload;
-    }
+    const { node, requestJSON } = Admin;
 
     function button(text, action) {
-      const control = element('button', text);
+      const control = node('button', '', text);
       control.type = 'button';
       control.addEventListener('click', action);
       return control;
@@ -163,10 +152,10 @@
 
     function options(select, items, empty) {
       const current = select.value;
-      const placeholder = element('option', empty);
+      const placeholder = node('option', '', empty);
       placeholder.value = '';
       select.replaceChildren(placeholder, ...items.map(({id, label}) => {
-        const option = element('option', label || id);
+        const option = node('option', '', label || id);
         option.value = id;
         return option;
       }));
@@ -175,20 +164,20 @@
 
     function showProviders(providers, editable) {
       $('providers').replaceChildren(...providers.map(provider => {
-        const card = element('div', undefined, 'provider');
-        const heading = element('div', undefined, 'provider-title');
-        heading.append(element('strong', provider.label), element('span', statusNames[provider.status], `status ${provider.status}`));
-        card.append(heading, element('small', provider.detail), element('small', provider.base_url));
+        const card = node('div', 'provider');
+        const heading = node('div', 'provider-title');
+        heading.append(node('strong', '', provider.label), node('span', `status ${provider.status}`, statusNames[provider.status]));
+        card.append(heading, node('small', '', provider.detail), node('small', '', provider.base_url));
         if (editable) card.append(button('编辑服务', () => edit('provider', provider)));
         return card;
       }));
       $('models').replaceChildren(...catalog.models.filter(model => model.registered).map(model => {
-        const card = element('div', undefined, 'provider');
-        const details = element('div', undefined, 'provider-title');
-        details.append(element('strong', model.id), button('编辑模型', () => edit('model', {
+        const card = node('div', 'provider');
+        const details = node('div', 'provider-title');
+        details.append(node('strong', '', model.id), button('编辑模型', () => edit('model', {
           id: model.id, provider: model.owned_by, upstream_id: model.upstream_model, capability: model.capabilities[0]
         })));
-        card.append(details, element('small', `${kindNames[model.capabilities[0]]} · ${model.owned_by} / ${model.upstream_model}`));
+        card.append(details, node('small', '', `${kindNames[model.capabilities[0]]} · ${model.owned_by} / ${model.upstream_model}`));
         return card;
       }));
     }
@@ -196,7 +185,7 @@
     function updateModelChoices() {
       const provider = catalog.providers.find(item => item.id === field('model', 'provider').value);
       $('upstream-models').replaceChildren(...(provider?.models || []).map(id => {
-        const option = element('option');
+        const option = node('option');
         option.value = id;
         return option;
       }));
@@ -277,11 +266,11 @@
     }
 
     function featureRow(feature) {
-      const row = element('tr');
+      const row = node('tr');
       const cell = row.insertCell();
-      cell.append(element('strong', feature.label), element('br'), element('code', feature.path));
-      row.append(element('td', feature.enabled ? (feature.model_id || feature.tool_id) : '已停用'));
-      const actions = element('div', undefined, 'actions');
+      cell.append(node('strong', '', feature.label), node('br'), node('code', '', feature.path));
+      row.append(node('td', '', feature.enabled ? (feature.model_id || feature.tool_id) : '已停用'));
+      const actions = node('div', 'actions');
       actions.append(button('编辑', () => edit('feature', {...feature, id: feature.slug})));
       if (feature.enabled) {
         actions.append(button('测试', () => {
@@ -303,13 +292,13 @@
                       enabled: field('provider', 'enabled').checked};
       const key = field('provider', 'api_key').value;
       if (key || field('provider', 'clear_key').checked) values.api_key = key;
-      return await fetchJson('/api/gateway/providers/' + encodeURIComponent(id), json('PUT', values));
+      return await requestJSON('/api/gateway/providers/' + encodeURIComponent(id), json('PUT', values));
     });
 
     setupForm('model', async () => {
       const data = Object.fromEntries(new FormData($('model-form')));
       data.capability = field('model', 'capability').value;
-      const saved = await fetchJson('/api/gateway/models', json('PUT', data));
+      const saved = await requestJSON('/api/gateway/models', json('PUT', data));
       return {id: saved.id, provider: saved.owned_by, upstream_id: saved.upstream_model, capability: saved.capabilities[0]};
     });
 
@@ -320,7 +309,7 @@
       const values = {label: field('feature', 'label').value, kind, enabled: field('feature', 'enabled').checked,
                       model_id: kind === 'tool' ? null : target, tool_id: kind === 'tool' ? target : null,
                       system_prompt: field('feature', 'system_prompt').value};
-      const saved = await fetchJson('/api/features/' + encodeURIComponent(id), json('PUT', values));
+      const saved = await requestJSON('/api/features/' + encodeURIComponent(id), json('PUT', values));
       return {...saved, id: saved.slug};
     });
 
@@ -342,11 +331,11 @@
       result.textContent = '正在发送样例…';
       try {
         if (feature.kind === 'tool') {
-          const task = await fetchJson(feature.path, json('POST', text ? JSON.parse(text) : {}));
-          result.replaceChildren('任务已提交。 ', element('a', '查看任务与结果'));
+          const task = await requestJSON(feature.path, json('POST', text ? JSON.parse(text) : {}));
+          result.replaceChildren('任务已提交。 ', node('a', '', '查看任务与结果'));
           result.lastChild.href = '/api/tools/tasks/' + encodeURIComponent(task.id);
         } else {
-          const outcome = await fetchJson('/api/gateway/test/' + encodeURIComponent(feature.slug),
+          const outcome = await requestJSON('/api/gateway/test/' + encodeURIComponent(feature.slug),
             text ? json('POST', {text}) : {method: 'POST'});
           const answer = outcome.dimensions ? `${outcome.dimensions} 维向量` : (outcome.text || '模型已响应');
           result.textContent = `${outcome.model} · ${outcome.duration_ms} ms · ${answer}`;
@@ -360,11 +349,11 @@
     });
 
     async function loadUsage() {
-      const rows = await fetchJson('/api/gateway/usage');
+      const rows = await requestJSON('/api/gateway/usage');
       const target = $('usage');
       target.replaceChildren(...rows.map(call => {
-        const row = element('tr');
-        for (const value of [new Date(call.created_at).toLocaleString(), call.model, call.operation, call.status, `${call.duration_ms} ms`, call.total_tokens ?? '—']) row.append(element('td', value));
+        const row = node('tr');
+        for (const value of [new Date(call.created_at).toLocaleString(), call.model, call.operation, call.status, `${call.duration_ms} ms`, call.total_tokens ?? '—']) row.append(node('td', '', value));
         return row;
       }));
       if (!rows.length) { const row = target.insertRow(); const cell = row.insertCell(); cell.colSpan = 6; cell.textContent = '暂无调用记录。'; }
@@ -374,8 +363,8 @@
       $('refresh').disabled = true;
       try {
         const [gateway, features, tasks, tools] = await Promise.all([
-          fetchJson('/api/gateway/status?refresh=' + refresh), fetchJson('/api/features'),
-          fetchJson('/api/tasks?limit=5'), fetchJson('/api/tools')
+          requestJSON('/api/gateway/status?refresh=' + refresh), requestJSON('/api/features'),
+          requestJSON('/api/tasks?limit=5'), requestJSON('/api/tools')
         ]);
         Object.assign(catalog, {providers: gateway.providers, models: gateway.models, tools, features});
         $('gateway-state').textContent = `${gateway.mode === 'embedded' ? '内置网关' : '外置网关'} · ${gateway.endpoint} · ${gateway.providers.filter(item => item.status === 'ready').length} 个服务已连接`;
@@ -385,8 +374,8 @@
         updateModelChoices();
         updateFeatureChoices();
         $('routes').replaceChildren(...features.map(featureRow));
-        $('tasks').replaceChildren(...tasks.map(task => { const row = element('li'); row.append(element('span', task.title || task.type), element('span', statusNames[task.status] || task.status, task.status)); return row; }));
-        if (!tasks.length) $('tasks').append(element('li', '暂无任务。'));
+        $('tasks').replaceChildren(...tasks.map(task => { const row = node('li'); row.append(node('span', '', task.title || task.type), node('span', task.status, statusNames[task.status] || task.status)); return row; }));
+        if (!tasks.length) $('tasks').append(node('li', '', '暂无任务。'));
         await loadUsage();
       } catch (error) {
         $('gateway-state').textContent = `读取失败 · ${error.message}`;

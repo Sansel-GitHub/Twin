@@ -131,7 +131,6 @@ class ContentService:
         self.lock_path = data_dir / ".content-analysis.lock"
         self.enabled = os.getenv("TWIN_CONTENT_ANALYSIS", "1").lower() not in ("0", "false", "no")
 
-    # ---- 发现与同步 -----------------------------------------------------
     def sync(self) -> int:
         """把新完成的 MCP 文本任务收进内容表，返回新增条数。"""
         with self.sessions() as session:
@@ -206,7 +205,6 @@ class ContentService:
             source_time=source_time,
         )
 
-    # ---- 对外读取 -------------------------------------------------------
     def items(self, include_creation: bool = False, collection: str = "") -> list[dict]:
         if collection and collection not in COLLECTION_KEYS:
             raise ContentError("unknown content collection")
@@ -392,7 +390,6 @@ class ContentService:
                 upload_ids.add(value)
         return upload_ids
 
-    # ---- 后台分析 -------------------------------------------------------
     @asynccontextmanager
     async def worker(self):
         if not self.enabled:

@@ -1,0 +1,25 @@
+#!/bin/sh
+# 推送到远端前跑一遍完整检查（约定检查 + 全部测试）。
+# 装一次即可：git config core.hooksPath .githooks
+# 急事绕过：git push --no-verify
+set -e
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+# 自动保存提交（标题以 "auto:" 开头）不拦：备份链路不该被失败测试卡死。
+while read -r local_ref local_sha remote_ref remote_sha; do
+  subject="$(git log -1 --format=%s "$local_sha" 2>/dev/null || true)"
+  case "$subject" in
+    auto:*) echo "[pre-push] 自动保存提交，跳过检查"; exit 0 ;;
+  esac
+done
+
+if [ -x ".venv/bin/python" ]; then
+  python=".venv/bin/python"
+else
+  python="${PYTHON:-python3}"
+fi
+
+echo "[pre-push] 约定检查 + 全量测试（约 45 秒，绕过用 git push --no-verify）"
+exec "$python" -m pytest -q

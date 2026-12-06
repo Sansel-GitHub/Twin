@@ -59,7 +59,6 @@ def test_profile_is_created_on_first_load(tmp_path):
     assert text == DEFAULT_PROFILE.strip()
 
 
-# ---------- 装配器集成测试 ----------
 
 import pytest
 

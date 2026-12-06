@@ -147,7 +147,6 @@ class CorpusImporter:
             await self._gateway.close()
         self.knowledge.close()
 
-    # ---------- 扫描 ----------
 
     def scan(self, root: Path, limit: Optional[int] = None) -> List[DocPlan]:
         if not root.is_dir():
@@ -178,7 +177,6 @@ class CorpusImporter:
                 break
         return plans
 
-    # ---------- 入库 ----------
 
     async def run(self, root: Path, limit: Optional[int] = None,
                   reindex: bool = False) -> Report:

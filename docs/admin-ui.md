@@ -59,3 +59,29 @@
 - 不要在 `main` 上写 `width` / `margin`；用 `.admin-main.admin-frame`。
 - 新页面必须带同一套导航；页面自己的标题区放在 `.admin-main` 内部，不要替换站点头部。
 - 需要更窄的内容区时，在 `.admin-main` 内部再套一个局部容器，不要改全局框架宽度。
+
+## 共享脚本
+
+页面级 JS 只有一份实现，放在 `twin/static/admin.js`，由 `/static/admin.js` 提供。新增页面必须引用：
+
+```html
+<link rel="stylesheet" href="/static/admin.css">
+<script src="/static/admin.js"></script>
+```
+
+可用函数：
+
+| 函数 | 用途 |
+|---|---|
+| `Admin.node(tag, className, text)` | 建元素，`textContent` 赋值而不是拼 HTML |
+| `Admin.formatTime(value)` | `zh-CN` 时间显示，非法值返回 `—` |
+| `Admin.request(path, options)` | 发请求并返回 `Response`；非 2xx 抛 `Error` |
+| `Admin.requestJSON(path, options)` | 解 JSON |
+| `Admin.requestText(path, options)` | 取文本 |
+| `Admin.requestAny(path, options)` | 按 `content-type` 返回 JSON 或文本（聊天页用） |
+
+错误约定：非 2xx 一律抛出，消息优先取响应体 `detail`，缺失时用 `HTTP <状态码>`。非 JSON 的错误页也只报状态码，不把解析异常当失败原因。
+
+例外：`chat.html` 的 SSE 流与附件上传保留直接 `fetch`，它们不走 JSON 约定。
+
+`tests/test_conventions.py` 会拒绝：页面缺少共享脚本、页面内重写 `node()`/`request*()`、非聊天页直接 `fetch`。想加新能力，先加到 `admin.js` 并补 `tests/js/admin.test.cjs`。

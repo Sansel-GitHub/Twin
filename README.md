@@ -237,3 +237,13 @@ tests/
 ```bash
 pytest -q
 ```
+
+`pytest` 同时执行约定检查（`tests/test_conventions.py`，规则在 `scripts/check_conventions.py`）和共享前端的行为测试（`tests/test_admin_scripts.py`，需要 `node`）。新增管理页前先读 `AGENTS.md` 的工程约束一节。
+
+推送前的门禁装一次：
+
+```bash
+git config core.hooksPath .githooks
+```
+
+之后 `git push` 会先跑全量检查，失败即拦下；`auto:` 开头的自动保存提交不拦，备份链路不受影响。急事用 `git push --no-verify` 绕过。

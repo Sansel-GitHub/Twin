@@ -24,7 +24,8 @@ def test_admin_pages_share_navigation_and_style(client, settings):
     assert "判断方法" in client.get("/skills").text
     content_page = client.get("/content").text
     assert 'id="filter"' in content_page
-    assert "toggleCollection" in content_page
+    # 断言页面用到的接口契约，而不是内部函数名：改名不该让测试红，撤掉功能才该红。
+    assert "/collections/" in content_page
     mcp_page = client.get("/mcp").text
     assert "已暴露工具" in mcp_page
     assert "外部 MCP 服务" in mcp_page
@@ -65,3 +66,12 @@ def test_admin_layout_is_shared_and_has_one_width(client, settings):
     assert "--admin-max: 1240px" in css.text
     assert "--admin-gutter: 20px" in css.text
     assert "--admin-header-height: 62px" in css.text
+
+
+def test_static_assets_are_served_by_one_route(client, settings):
+    client = authenticated(client, settings)
+    script = client.get("/static/admin.js")
+    assert script.status_code == 200
+    assert "javascript" in script.headers["content-type"]
+    assert "global.Admin" in script.text
+    assert client.get("/static/missing.js").status_code == 404

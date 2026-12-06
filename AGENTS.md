@@ -1,3 +1,25 @@
+<!-- conventions:begin -->
+## 工程约束
+
+这些限制是机械的：写完就查，不靠记忆。新增或修改代码前先读这一节。
+
+- 注释只写「为什么必须这样做」。分隔线式注释（`# ---- 分组 ----`、`// ---- 分组 ----`）一律禁止，分组交给函数名。
+- 管理页共用 `twin/static/admin.css` 与 `twin/static/admin.js`。页面里不要再定义 `node()`、`request()` 这类共享函数，从 `Admin` 取用。
+- 管理页的 HTTP 请求走 `Admin.request` / `requestJSON` / `requestText` / `requestAny`；只有 `chat.html` 的 SSE 流与附件上传可以直接 `fetch`。
+- 新增静态资源不需要新路由：`/static/{name}` 统一提供 `twin/static/` 下的文件。
+- 失败必须可见：错误信息展示响应体里的 `detail`，缺失时用 `HTTP <状态码>`，不要吞掉。
+
+检查入口：
+
+```shell
+python scripts/check_conventions.py   # 注释形态、共享脚本、请求实现唯一性
+node --test tests/js/admin.test.cjs   # 共享前端行为
+pytest -q                             # 上面两项也包含在内，平时只跑这一条
+```
+
+推送门禁：`git config core.hooksPath .githooks` 装一次，之后 `git push` 先跑 `pytest -q`，失败即拦下。`auto:` 开头的自动保存提交不拦。
+<!-- conventions:end -->
+
 <!-- aoci:begin -->
 ## AOCI 仓库认知
 

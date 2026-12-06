@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI 对话 · Twin</title>
   <link rel="stylesheet" href="/static/admin.css">
+  <script src="/static/admin.js"></script>
   <style>
     :root { color-scheme: light dark; --bg: #f6f7f3; --surface: #fff; --ink: #1c2822; --muted: #55645b; --line: #dde4de; --green: #15704a; --soft: #edf6ef; --warn: #9e4b1f; --blue: #2a5d8f; --shadow: 0 18px 50px rgba(20,40,28,.18); }
     @media (prefers-color-scheme: dark) { :root { --bg: #18201c; --surface: #232d27; --ink: #eff4ef; --muted: #b0beb2; --line: #415045; --green: #91dfae; --soft: #2d3f33; --warn: #ffba8f; --blue: #9dc6ee; --shadow: 0 18px 50px rgba(0,0,0,.45); } }
@@ -174,27 +175,12 @@
     let uploading = false;
     let toastTimer = null;
 
-    const node = (tag, className, text) => {
-      const item = document.createElement(tag);
-      if (className) item.className = className;
-      if (text !== undefined) item.textContent = text;
-      return item;
-    };
+    const { node, requestAny } = Admin;
     function notify(message) {
       $('toast').textContent = message;
       $('toast').hidden = false;
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2600);
-    }
-    async function request(path, options = {}) {
-      const response = await fetch(path, {...options, cache: 'no-store'});
-      if (!response.ok) {
-        let detail = `HTTP ${response.status}`;
-        try { const payload = await response.json(); if (typeof payload.detail === 'string') detail = payload.detail; } catch {}
-        throw new Error(detail);
-      }
-      const type = response.headers.get('content-type') || '';
-      return type.includes('application/json') ? response.json() : response.text();
     }
     const formatTime = value => {
       if (!value) return '';
@@ -202,7 +188,6 @@
       return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('zh-CN', {month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'});
     };
 
-    // ---- Markdown（本地实现，无外部依赖） --------------------------------
     function escapeHtml(text) {
       return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -245,7 +230,6 @@
       return `<div class="markdown">${out}</div>`;
     }
 
-    // ---- 会话列表 -------------------------------------------------------
     function renderConversations() {
       const list = $('conversation-list');
       list.replaceChildren();
@@ -272,7 +256,7 @@
 
     async function refreshConversations() {
       try {
-        conversations = await request('/api/chat/conversations');
+        conversations = await requestAny('/api/chat/conversations');
         renderConversations();
         if (!conversationId && conversations.length) {
           await loadConversation(conversations[0].id);
@@ -286,7 +270,7 @@
       if (uploading) { notify('附件正在处理，稍等一下'); return; }
       try {
         await clearPendingAttachments();
-        const data = await request(`/api/chat/conversations/${encodeURIComponent(id)}`);
+        const data = await requestAny(`/api/chat/conversations/${encodeURIComponent(id)}`);
         conversationId = data.id;
         currentTitle = data.title || '新对话';
         currentModel = data.model || currentModel;
@@ -344,7 +328,6 @@
       messagesEl.append(hello);
     }
 
-    // ---- 消息渲染 -------------------------------------------------------
     function appendMessage(role, content, streaming = false, attachments = []) {
       const wrap = node('div', `msg ${role} ${streaming ? 'streaming' : ''}`);
       const body = node('div', 'msg-body');
@@ -471,7 +454,7 @@
       pendingAttachments = pendingAttachments.filter(item => item !== attachment);
       renderTray();
       if (attachment.id) {
-        try { await request(`/api/chat/attachments/${encodeURIComponent(attachment.id)}`, {method: 'DELETE'}); }
+        try { await requestAny(`/api/chat/attachments/${encodeURIComponent(attachment.id)}`, {method: 'DELETE'}); }
         catch {}
       }
     }
@@ -482,14 +465,14 @@
       renderTray();
       for (const attachment of old) {
         if (!attachment.id) continue;
-        try { await request(`/api/chat/attachments/${encodeURIComponent(attachment.id)}`, {method: 'DELETE'}); }
+        try { await requestAny(`/api/chat/attachments/${encodeURIComponent(attachment.id)}`, {method: 'DELETE'}); }
         catch {}
       }
     }
 
     async function ensureConversation() {
       if (conversationId) return conversationId;
-      const created = await request('/api/chat/conversations', {
+      const created = await requestAny('/api/chat/conversations', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({model: currentModel})
       });
@@ -549,7 +532,6 @@
       messagesEl.scrollTop = messagesEl.scrollHeight;
     }
 
-    // ---- 发送与 SSE -----------------------------------------------------
     async function sendMessage() {
       if (busy) return;
       const content = input.value.trim();
@@ -708,13 +690,12 @@
       input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
     }
 
-    // ---- 其他操作 -------------------------------------------------------
     async function renameConversation() {
       if (!conversationId) return;
       const title = prompt('对话标题', currentTitle);
       if (!title || title === currentTitle) return;
       try {
-        const data = await request(`/api/chat/conversations/${encodeURIComponent(conversationId)}`, {
+        const data = await requestAny(`/api/chat/conversations/${encodeURIComponent(conversationId)}`, {
           method: 'PATCH', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({title, model: currentModel || undefined})
         });
@@ -728,7 +709,7 @@
       if (busy) { notify('正在回复，先停止再删除'); return; }
       if (!confirm(`删除对话「${conversation.title || '新对话'}」？消息会一并删除。`)) return;
       try {
-        await request(`/api/chat/conversations/${encodeURIComponent(conversation.id)}`, {method: 'DELETE'});
+        await requestAny(`/api/chat/conversations/${encodeURIComponent(conversation.id)}`, {method: 'DELETE'});
         notify('对话已删除');
         if (conversation.id === conversationId) newChat();
         await refreshConversations();
@@ -739,7 +720,7 @@
 
     async function loadModels() {
       try {
-        models = await request('/api/chat/models');
+        models = await requestAny('/api/chat/models');
       } catch { models = []; }
       const select = $('model-select');
       select.replaceChildren();
