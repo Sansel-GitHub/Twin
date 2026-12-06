@@ -91,7 +91,10 @@ def integration(settings, tmp_path, monkeypatch):
                 "duration_sec": 2.0, "segment_count": 1,
             }}
 
-    app.state.recordings.mcp = FakeMcp()
+    fake_mcp = FakeMcp()
+    app.state.ingest.mcp = fake_mcp
+    app.state.ingest.server = "infomcp"
+    app.state.recordings.mcp = fake_mcp
     app.state.recordings.mcp_server = "infomcp"
     return app, provider
 
@@ -145,7 +148,7 @@ def test_direct_feishu_recording_streams_dedupes_and_replies(integration):
     assert (provider.downloads, provider.uploads, provider.tokens) == (1, 1, 1)
     assert [reply["msg_type"] for _, reply in provider.replies] == ["text", "file"]
     assert all(path.endswith("/om_recording/reply") for path, _ in provider.replies)
-    [call] = app.state.recordings.mcp.calls
+    [call] = app.state.ingest.mcp.calls
     assert call[0] == "infomcp" and call[1] == "process"
     assert call[2]["kind"] == "audio" and call[2]["input"].endswith("recording.m4a")
 
@@ -196,7 +199,7 @@ def test_vendor_sdk_round_trip_preserves_message_fields():
 
 
 def test_mcp_text_formats_timestamped_segments(tmp_path):
-    from twin.feishu.workflow import RecordingWorkflow
+    from twin.ingest import ContentIngestService
 
     transcript = tmp_path / "transcript.txt"
     transcript.write_text("你好\n", encoding="utf-8")
@@ -204,9 +207,9 @@ def test_mcp_text_formats_timestamped_segments(tmp_path):
         json.dumps([{"start": 0.1, "end": 1.0, "text": "你好"},
                     {"start": 1.0, "end": 2.0, "text": "世界"}], ensure_ascii=False),
         encoding="utf-8")
-    text, count = RecordingWorkflow._mcp_text({
+    plain, text = ContentIngestService._text({
         "state": "done", "text_path": str(transcript), "text": "你好 世界",
     })
-    assert count == 2
+    assert plain == "你好\n世界"
     assert "[0.1 - 1.0] 你好" in text
     assert "[1.0 - 2.0] 世界" in text

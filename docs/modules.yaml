@@ -47,11 +47,21 @@ modules:
     entry: twin/tools
     config_keys: [TWIN_DATA_DIR, TWIN_TOOLS_TOKEN]
     depends: [db, tasks]
+  - id: ingest
+    purpose: 共享内容入库：Feishu 和 Web 对话都通过它把 MCP 文字变成 mcp.transcribe 内容任务
+    entry: twin/ingest.py
+    config_keys: [TWIN_TRANSCRIBE_SERVER]
+    depends: [tools, mcp_client, content]
   - id: feishu
-    purpose: 飞书长连接收件、录音下载、通过 MCP 转写和按阶段回传
+    purpose: 飞书长连接收件、录音下载、通过共享入库服务和按阶段回传
     entry: twin/feishu
     config_keys: [FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID, FEISHU_VERIFICATION_TOKEN, TWIN_TRANSCRIBE_SERVER]
-    depends: [tools, tasks, db, mcp_client]
+    depends: [tools, tasks, db, mcp_client, ingest]
+  - id: chat
+    purpose: Web AI 对话会话、消息、SSE 流式回复；会话与飞书解耦，内容通过共享入库服务进入内容管理
+    entry: twin/chat.py
+    config_keys: [TWIN_LOCAL_CHAT_MODEL, TWIN_LOCAL_MODEL_BASE_URL]
+    depends: [models, db, gateway, model_gateway, ingest]
   - id: content
     purpose: 收拢本机 MCP 文本、自动排队本地千问流量分析、打开逐字稿文件夹
     entry: twin/content.py

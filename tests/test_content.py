@@ -46,8 +46,11 @@ def content_app(settings, tmp_path):
             "schema_version": 1, "id": "content.analyze", "version": "1.0.0",
             "name": "Test analyzer", "description": "fixture",
             "entrypoint": "run.py", "file_inputs": ["text"],
-            "input_schema": {"type": "object", "properties": {"max_chars": {"type": "integer"}},
-                             "additionalProperties": False},
+            "input_schema": {"type": "object", "properties": {
+                "max_chars": {"type": "integer"},
+                "title": {"type": "string"},
+                "source_url": {"type": "string"},
+            }, "additionalProperties": False},
             "output_schema": {
                 "type": "object",
                 "required": ["score", "verdict", "summary", "hook", "strengths",

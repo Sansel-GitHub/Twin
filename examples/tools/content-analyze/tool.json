@@ -1,35 +1,81 @@
 {
   "schema_version": 1,
   "id": "content.analyze",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "name": "内容流量分析（本地千问）",
   "description": "把本机 MCP 转写或 OCR 出来的文字交给本地千问，从自媒体流量角度指出它好在哪、钩子是什么、能延展成哪些选题。",
   "entrypoint": "run.py",
   "timeout_seconds": 600,
   "network": true,
-  "file_inputs": ["text"],
+  "file_inputs": [
+    "text"
+  ],
   "input_schema": {
     "type": "object",
     "properties": {
-      "focus": {"type": "string", "maxLength": 200},
-      "max_chars": {"type": "integer", "minimum": 1000, "maximum": 30000}
+      "focus": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "max_chars": {
+        "type": "integer",
+        "minimum": 1000,
+        "maximum": 30000
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 300
+      },
+      "source_url": {
+        "type": "string",
+        "maxLength": 1000
+      }
     },
     "additionalProperties": false
   },
   "output_schema": {
     "type": "object",
-    "required": ["score", "verdict", "summary", "hook", "strengths", "audience", "angles", "risks", "model", "char_count"],
+    "required": [
+      "score",
+      "verdict",
+      "summary",
+      "hook",
+      "strengths",
+      "audience",
+      "angles",
+      "risks",
+      "model",
+      "char_count"
+    ],
     "properties": {
-      "score": {"type": "integer", "minimum": 0, "maximum": 100},
-      "verdict": {"type": "string"},
-      "summary": {"type": "string"},
+      "score": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "verdict": {
+        "type": "string"
+      },
+      "summary": {
+        "type": "string"
+      },
       "hook": {
         "type": "object",
-        "required": ["text", "type", "why"],
+        "required": [
+          "text",
+          "type",
+          "why"
+        ],
         "properties": {
-          "text": {"type": "string"},
-          "type": {"type": "string"},
-          "why": {"type": "string"}
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
         },
         "additionalProperties": false
       },
@@ -38,20 +84,49 @@
         "maxItems": 4,
         "items": {
           "type": "object",
-          "required": ["point", "evidence", "traffic"],
+          "required": [
+            "point",
+            "evidence",
+            "traffic"
+          ],
           "properties": {
-            "point": {"type": "string"},
-            "evidence": {"type": "string"},
-            "traffic": {"type": "string"}
+            "point": {
+              "type": "string"
+            },
+            "evidence": {
+              "type": "string"
+            },
+            "traffic": {
+              "type": "string"
+            }
           },
           "additionalProperties": false
         }
       },
-      "audience": {"type": "string"},
-      "angles": {"type": "array", "maxItems": 4, "items": {"type": "string"}},
-      "risks": {"type": "array", "maxItems": 4, "items": {"type": "string"}},
-      "model": {"type": "string"},
-      "char_count": {"type": "integer", "minimum": 0}
+      "audience": {
+        "type": "string"
+      },
+      "angles": {
+        "type": "array",
+        "maxItems": 4,
+        "items": {
+          "type": "string"
+        }
+      },
+      "risks": {
+        "type": "array",
+        "maxItems": 4,
+        "items": {
+          "type": "string"
+        }
+      },
+      "model": {
+        "type": "string"
+      },
+      "char_count": {
+        "type": "integer",
+        "minimum": 0
+      }
     },
     "additionalProperties": false
   }

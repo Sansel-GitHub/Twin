@@ -442,7 +442,9 @@ class ContentService:
             if child is None:
                 try:
                     child = self.tools.submit(
-                        session, ANALYSIS_TOOL, {"max_chars": ANALYSIS_MAX_CHARS},
+                        session, ANALYSIS_TOOL,
+                        {"max_chars": ANALYSIS_MAX_CHARS, "title": row.title or "",
+                         "source_url": row.source_url or ""},
                         {"text": row.text_artifact_id}, caller="workflow", task_id=child_id,
                     )
                 except ToolError as exc:

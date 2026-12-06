@@ -53,7 +53,7 @@ SYSTEM_PROMPT = """你是中文自媒体（抖音、视频号、小红书、B站
 
 USER_PROMPT = """请分析下面这段内容，回答它“好在哪”，判断标准是自媒体流量。
 
-重点关注：{focus}
+{title_block}重点关注：{focus}
 
 {truncated_note}内容正文：
 {text}"""
@@ -198,7 +198,8 @@ def normalize(raw: dict) -> dict:
     }
 
 
-def call_model(content: str, focus: str, max_chars: int) -> dict:
+def call_model(content: str, focus: str, max_chars: int, title: str = "",
+               source_url: str = "") -> dict:
     base_url = (os.environ.get("TWIN_LOCAL_MODEL_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
     model = os.environ.get("TWIN_LOCAL_CHAT_MODEL") or DEFAULT_MODEL
     try:
@@ -214,7 +215,14 @@ def call_model(content: str, focus: str, max_chars: int) -> dict:
     for attempt in range(4):
         text, truncated = clip(content, max_chars)
         note = "（内容较长，以下为开头和结尾节选。）\n\n" if truncated else ""
-        prompt = USER_PROMPT.format(focus=focus, truncated_note=note, text=text)
+        title_block = ""
+        if title:
+            title_block = f"标题：{title}\n"
+            if source_url:
+                title_block += f"来源：{source_url}\n"
+            title_block += "（标题是准确信息；正文可能是 ASR 逐字稿，遇到同音/英文误词时以标题为准。）\n\n"
+        prompt = USER_PROMPT.format(focus=focus, truncated_note=note, text=text,
+                                    title_block=title_block)
         body = {
             "model": model,
             "messages": [
@@ -328,7 +336,9 @@ def analyze(request: dict) -> dict:
     if len(content) < 10:
         raise AnalysisError("内容太短，暂时无法做流量分析。")
 
-    analysis = call_model(content, focus, max_chars)
+    title = field(options.get("title"), 300) or ""
+    source_url = field(options.get("source_url"), 1000) or ""
+    analysis = call_model(content, focus, max_chars, title, source_url)
     output_dir = Path(request["output_dir"])
     (output_dir / "analysis.json").write_text(
         json.dumps(analysis, ensure_ascii=False, indent=2), encoding="utf-8")

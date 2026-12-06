@@ -9,6 +9,7 @@ from sqlalchemy import select
 from twin import __version__, db
 from twin.api import admin as admin_api
 from twin.api import content as content_api
+from twin.api import chat as chat_api
 from twin.api import creation as creation_api
 from twin.api import events as events_api
 from twin.api import feishu, health
@@ -19,12 +20,15 @@ from twin.api import routes as routes_api
 from twin.api import tasks as tasks_api
 from twin.api import tools as tools_api
 from twin.config import Settings
+from twin.chat import ChatService
+from twin.chat_media import ChatMediaService
 from twin.content import ContentService
 from twin.creation import CreationService
 from twin.events import EventBus
 from twin.features import DEFAULT_FEATURES
 from twin.feishu.client import FeishuClient
 from twin.feishu.workflow import RecordingWorkflow
+from twin.ingest import ContentIngestService
 from twin.gateway import GatewayClient
 from twin.knowledge import KnowledgeStore
 from twin.mcp_client import McpServerService
@@ -94,9 +98,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.content = ContentService(app.state.tools, settings.data_dir)
     app.state.creation = CreationService(db.SessionLocal, app.state.content)
     app.state.mcp_servers = McpServerService(db.SessionLocal)
+    app.state.ingest = ContentIngestService(app.state.tools, app.state.mcp_servers)
     app.state.recordings = RecordingWorkflow(settings.data_dir, app.state.tools,
                                              FeishuClient(settings.feishu_app_id, settings.feishu_app_secret))
     app.state.recordings.mcp = app.state.mcp_servers
+    app.state.recordings.ingest = app.state.ingest
     if settings.use_embedded_gateway:
         app.state.model_gateway = ModelGateway(settings, db.SessionLocal)
         app.state.gateway = GatewayClient("http://127.0.0.1", transport=httpx.ASGITransport(app=app))
@@ -105,6 +111,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         app.state.gateway = GatewayClient(settings.gateway_base_url, settings.gateway_api_key)
     app.state.recordings.gateway = app.state.gateway
     app.state.recordings.chat_model = settings.local_chat_model
+    app.state.chat_media = ChatMediaService(db.SessionLocal, app.state.tools.artifacts,
+                                            app.state.ingest)
+    app.state.chat = ChatService(db.SessionLocal, settings, app.state.gateway,
+                                 app.state.model_gateway, app.state.chat_media)
+    app.state.chat_media.backfill_content()
     app.state.knowledge = KnowledgeStore(
         settings.qdrant_path, settings.qdrant_enabled
     )
@@ -120,6 +131,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         feishu.router,
         content_api.router,
         creation_api.router,
+        chat_api.router,
         admin_api.router,
         mcp_api.router,
     ):

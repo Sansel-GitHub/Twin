@@ -6,19 +6,21 @@ def authenticated(client, settings):
 
 def test_admin_pages_share_navigation_and_style(client, settings):
     client = authenticated(client, settings)
-    for path in ("/content", "/creation", "/tools", "/feishu/tasks", "/api", "/mcp"):
+    for path in ("/chat", "/content", "/creation", "/tools", "/feishu/tasks", "/api", "/mcp"):
         response = client.get(path)
         assert response.status_code == 200, path
         text = response.text
         assert "Twin" in text and "管理入口" in text
         assert 'href="/static/admin.css"' in text
-        assert 'class="admin-main admin-frame"' in text
+        assert 'class="admin-main admin-frame' in text
+        assert 'href="/chat"' in text
         assert 'href="/content"' in text
         assert 'href="/creation"' in text
         assert 'href="/mcp"' in text
         assert 'href="/api"' in text
     assert "接口目录" in client.get("/api").text
     assert "作品与数据" in client.get("/creation").text
+    assert "和 Twin 聊聊" in client.get("/chat").text
     mcp_page = client.get("/mcp").text
     assert "已暴露工具" in mcp_page
     assert "外部 MCP 服务" in mcp_page

@@ -25,11 +25,13 @@ uvicorn twin.main:app --host 127.0.0.1 --port 2345
 ```
 
 - 管理后台：[http://127.0.0.1:2345](http://127.0.0.1:2345)
+- AI 对话：[http://127.0.0.1:2345/chat](http://127.0.0.1:2345/chat)
 - 内置 OpenAI 兼容模型接口：[http://127.0.0.1:2345/v1/models](http://127.0.0.1:2345/v1/models)
 - 健康检查：`GET http://127.0.0.1:2345/healthz`
 - 任务列表：`GET http://127.0.0.1:2345/api/tasks`
 - 模型路由：`GET http://127.0.0.1:2345/api/routes`
 - 事件流（SSE）：`GET http://127.0.0.1:2345/api/events`
+- AI 对话：`GET http://127.0.0.1:2345/chat`
 - 内容管理：`GET http://127.0.0.1:2345/content`
 - 我的创作：`GET http://127.0.0.1:2345/creation`
 - Tools 广场：`GET http://127.0.0.1:2345/tools`
@@ -77,7 +79,7 @@ python -m twin.tools register examples/tools/content-analyze --enable --allow ow
 
 ## 管理后台
 
-导航固定为「管理首页 / 内容管理 / 我的创作 / Tools 广场 / MCP / API」，所有页面共用同一套头部，不再出现点进 Tools 或 API 后导航消失的情况。
+导航固定为「管理首页 / AI 对话 / 内容管理 / 我的创作 / Tools 广场 / MCP / API」，所有页面共用同一套头部，不再出现点进 Tools 或 API 后导航消失的情况。
 
 - **我的创作**：把内容打上「我的创作」后进入新区域，补播放/点赞/收藏/评论，做互动率与增长复盘。API/MCP 契约见 [我的创作与增长数据](docs/creation.md)。
 - **Tools 广场**：Twin 自己的内部工具注册表，当前保留内容流量分析（`content.analyze`）；转写/OCR 已移到 MCP Client，不再维护重复适配器。
@@ -103,6 +105,12 @@ Twin 的 MCP 服务是独立 stdio 进程，只调用 Twin 的本机 HTTP API：
 - MCP Client 让 Twin 用外部 MCP 服务；转写/OCR 现在就走 infomcp，新增服务不需要改代码。
 
 详细说明、工具读取方式和 DSH bundle 示例见 [Twin 与 MCP](docs/mcp.md)。
+
+## AI 对话
+
+网页版对话在 `/chat`，支持多会话、流式回复、Markdown、停止生成、重命名/删除和模型选择；也可以直接贴链接、上传图片/音频/视频，Twin 会通过 MCP 调 infomcp 转写/OCR 后再回答。
+
+它和飞书对话解耦：飞书继续走任务化的消息处理，网页使用独立的 `conversations` / `chat_messages` 表；但两边共享模型网关、MCP 配置和 `ContentIngestService`。网页里解析出的链接、图片、音视频会生成 `mcp.transcribe` 任务，和飞书内容一样进入内容管理与分析。详见 [Web AI 对话](docs/chat.md)。
 
 ## 我的创作
 
@@ -200,6 +208,9 @@ twin/
 ├── knowledge.py     # Qdrant 四命名空间（me/books/method/benchmark）
 ├── tools/           # 本地工具登记、文件产物与后台执行
 ├── feishu/          # 长连接接收、附件下载与录音回传
+├── chat.py          # Web AI 对话（独立会话、流式模型调用）
+├── chat_media.py    # 对话附件/链接的 MCP 转写与 OCR
+├── ingest.py         # Feishu/Web 共用的内容入库（mcp.transcribe）
 ├── content.py       # 内容收拢、自动排队分析、打开文件夹
 ├── mcp_server.py    # 对外 MCP stdio 服务（内容/任务/工具）
 ├── mcp_client.py    # Twin 作为 MCP Client 连接外部服务

@@ -8,10 +8,12 @@
 
 ```text
 飞书录音 / 音频文件 ─┐
-飞书视频链接 ────────┼─> MCP Client ─> infomcp process
-飞书图片 / 图片文件 ─┘        │
-                              ▼
-                  Twin artifact 里的文字（mcp.transcribe 任务）
+飞书视频链接 ────────┤
+飞书图片 / 图片文件 ─┤
+Web 对话音频/图片 ───┤─> ContentIngestService ─> MCP Client ─> infomcp process
+Web 对话链接 ────────┘                              │
+                                                    ▼
+                                    Twin artifact 里的文字（mcp.transcribe 任务）
                               │
                    ContentService 发现并去重
                               ▼
@@ -21,6 +23,8 @@
 ```
 
 - 转写/OCR 由 Twin 的 MCP Client 调 infomcp 完成，不再注册三份本地工具包。
+- 飞书和 Web 对话共用 `ContentIngestService`：两个入口只负责收件，入库、`mcp.transcribe` 任务和文字产物走同一条链路。
+- 链接入库时会保存页面标题；标题比 ASR 逐字稿更可靠，分析时以标题为正式名称。
 - 识别对象只包括 `mcp.transcribe` 任务产出的文字：录音转写、视频链接转写、图片 OCR。
 - **转写和分析是解耦的两步**：MCP 转写任务成功后，内容表先出现（此时分析可能是「等待」或「分析中」）；
   分析由后台另起一个 `content.analyze` 任务补上，不会等分析完才显示内容。
@@ -36,7 +40,7 @@
 
 | 列 | 内容 |
 |---|---|
-| 来源时间 | 飞书消息时间；没有飞书父任务时是 MCP 转写任务创建时间 |
+| 来源时间 | 飞书消息时间、Web 对话附件时间；没有父任务时是 MCP 转写任务创建时间 |
 | 内容属性 | 录音 / 视频链接 / 图片 OCR，附文件名、时长或链接、字数 |
 | 预览 | 标题 + 前 240 字；点「全文」看完整文字 |
 | 分析结果（好在哪） | 评分、一句话结论、钩子、前两条强项、可延展选题；点「完整分析」看全部 |
@@ -73,7 +77,8 @@ python -m twin.tools register examples/tools/content-analyze --enable --allow ow
 工具包在 `examples/tools/content-analyze/`，协议与其它工具一致：
 
 - 文件槽：`text`（必填，传文字产物的 artifact ID）
-- 输入：`focus`（可选，默认「自媒体流量」）、`max_chars`（默认 6000）
+- 输入：`focus`（可选，默认「自媒体流量」）、`max_chars`（默认 6000）、
+  `title` / `source_url`（可选，由内容记录传入；有标题时提示词会以标题为准）
 - 输出：`score`、`verdict`、`summary`、`hook`、`strengths`、`audience`、`angles`、`risks`、
   `model`、`char_count`
 - 产物：`analysis`（JSON）、`analysis_md`（Markdown）

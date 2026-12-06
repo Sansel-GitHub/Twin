@@ -213,3 +213,46 @@ class ContentCreation(Base):
     metrics_updated_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=_now)
     updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+
+
+class Conversation(Base):
+    """Web AI 对话会话。与飞书任务解耦，独立保存。"""
+
+    __tablename__ = "conversations"
+
+    id = Column(String(32), primary_key=True, default=_uuid)
+    title = Column(String(200), nullable=False, default="新对话")
+    model = Column(String(100), nullable=False, default="")
+    created_at = Column(DateTime, nullable=False, default=_now)
+    updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+
+
+class ChatMessage(Base):
+    """Web AI 对话消息。"""
+
+    __tablename__ = "chat_messages"
+
+    id = Column(String(32), primary_key=True, default=_uuid)
+    conversation_id = Column(String(32), nullable=False, index=True)
+    role = Column(String(16), nullable=False)
+    content = Column(Text, nullable=False, default="")
+    created_at = Column(DateTime, nullable=False, default=_now)
+
+
+class ChatAttachment(Base):
+    """Web 对话里的图片/音频/视频/链接，以及 MCP 产出的文字。"""
+
+    __tablename__ = "chat_attachments"
+
+    id = Column(String(32), primary_key=True, default=_uuid)
+    conversation_id = Column(String(32), nullable=False, index=True)
+    message_id = Column(String(32), nullable=False, default="", index=True)
+    kind = Column(String(16), nullable=False, default="file")  # image|audio|video|link
+    filename = Column(String(255), nullable=False, default="")
+    source_url = Column(String(1000), nullable=False, default="")
+    artifact_id = Column(String(64), nullable=False, default="")
+    content_id = Column(String(32), nullable=False, default="", index=True)
+    transcript = Column(Text, nullable=False, default="")
+    status = Column(String(16), nullable=False, default="pending")
+    error = Column(Text, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=_now)
