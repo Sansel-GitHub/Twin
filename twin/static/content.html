@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>内容管理 · Twin</title>
+  <link rel="stylesheet" href="/static/admin.css">
+  <style>
+    :root { color-scheme: light dark; --bg: #f6f7f3; --surface: #fff; --ink: #1c2822; --muted: #55645b; --line: #dde4de; --green: #15704a; --soft: #edf6ef; --warn: #9e4b1f; --amber: #8a5a12; --score: #15704a; --shadow: 0 18px 50px rgba(20, 40, 28, .18); }
+    @media (prefers-color-scheme: dark) { :root { --bg: #18201c; --surface: #232d27; --ink: #eff4ef; --muted: #b0beb2; --line: #415045; --green: #91dfae; --soft: #2d3f33; --warn: #ffba8f; --amber: #ffd18f; --score: #91dfae; --shadow: 0 18px 50px rgba(0, 0, 0, .45); } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 system-ui, -apple-system, "PingFang SC", sans-serif; }
+    a { color: var(--green); }
+    button { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 6px 11px; font: inherit; cursor: pointer; white-space: nowrap; }
+    button:hover { border-color: var(--green); }
+    button:disabled { cursor: default; opacity: .5; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(26px, 4vw, 38px); letter-spacing: -.05em; }
+    h2 { font-size: 17px; }
+    .intro { display: flex; justify-content: space-between; align-items: end; gap: 18px; margin-bottom: 18px; }
+    .meta, small { color: var(--muted); }
+    .meta { margin-top: 5px; }
+    .toolbar { display: flex; gap: 8px; align-items: center; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+    .table-scroll { overflow: auto; max-height: calc(100vh - 235px); }
+    table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 1080px; text-align: left; table-layout: fixed; }
+    th, td { border-bottom: 1px solid var(--line); padding: 14px 16px; vertical-align: top; }
+    th { position: sticky; top: 0; z-index: 1; background: var(--surface); color: var(--muted); font-weight: 560; white-space: nowrap; }
+    th:nth-child(1) { width: 132px; }
+    th:nth-child(2) { width: 210px; }
+    th:nth-child(3) { width: 34%; }
+    th:nth-child(4) { width: auto; }
+    tbody tr:hover { background: color-mix(in srgb, var(--soft) 55%, transparent); }
+    tbody tr:last-child td { border-bottom: 0; }
+    .time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .time small { display: block; margin-top: 3px; }
+    .badge { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; color: var(--muted); background: var(--bg); white-space: nowrap; }
+    .badge.recording { color: #8a4b12; border-color: #e8cba8; background: #fdf4e7; }
+    .badge.link { color: #145c43; border-color: #bcdfcd; background: #edf8f1; }
+    .badge.image { color: #45508a; border-color: #c9cdea; background: #f0f2fd; }
+    @media (prefers-color-scheme: dark) {
+      .badge.recording { color: #ffd6a8; border-color: #6b4b2a; background: #3a2c1d; }
+      .badge.link { color: #a9edc7; border-color: #2f5c45; background: #223b2e; }
+      .badge.image { color: #c9cdf6; border-color: #434a78; background: #2a2e45; }
+    }
+    .content-title { font-weight: 650; overflow-wrap: anywhere; margin-bottom: 6px; }
+    .snippet { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    .preview-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 9px; }
+    .preview-foot .meta { margin: 0; font-size: 12px; }
+    .preview-actions { display: flex; gap: 10px; align-items: center; }
+    .link-btn { border: 0; padding: 0; background: none; color: var(--green); cursor: pointer; font: inherit; }
+    .link-btn.danger { color: var(--warn); }
+    .link-btn:disabled { color: var(--muted); cursor: default; }
+    .analysis-head { display: flex; align-items: center; gap: 9px; margin-bottom: 5px; }
+    .score { display: inline-grid; place-items: center; min-width: 42px; height: 30px; padding: 0 7px; border-radius: 8px; background: var(--soft); color: var(--score); font-weight: 760; font-size: 16px; font-variant-numeric: tabular-nums; }
+    .score.mid { color: var(--amber); }
+    .score.low { color: var(--warn); }
+    .verdict { font-weight: 650; overflow-wrap: anywhere; }
+    .summary { color: var(--muted); margin: 4px 0 7px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .strengths { margin: 0; padding-left: 18px; }
+    .strengths li { margin: 3px 0; overflow-wrap: anywhere; }
+    .strengths b { font-weight: 650; }
+    .evidence { color: var(--muted); }
+    .angles { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .chip { border: 1px dashed var(--line); border-radius: 6px; padding: 2px 7px; color: var(--muted); font-size: 12px; }
+    .analysis-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 9px; }
+    .analysis-foot .meta { margin: 0; font-size: 12px; }
+    .state { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+    .state.failed { color: var(--warn); }
+    .spinner { width: 13px; height: 13px; border: 2px solid var(--line); border-top-color: var(--green); border-radius: 50%; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .state-note { margin-top: 5px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .empty { padding: 46px 20px; text-align: center; color: var(--muted); }
+    .hint { margin: 12px 2px 0; color: var(--muted); font-size: 12px; }
+    .menu { position: fixed; z-index: 30; min-width: 190px; padding: 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow); }
+    .menu button { display: block; width: 100%; text-align: left; border: 0; border-radius: 6px; background: none; padding: 7px 10px; }
+    .menu button:hover { background: var(--soft); color: var(--green); }
+    .menu button.danger { color: var(--warn); }
+    .menu button.danger:hover { background: #fbeee6; color: var(--warn); }
+    dialog { width: min(760px, calc(100% - 32px)); max-height: 86vh; padding: 0; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+    dialog::backdrop { background: rgba(12, 20, 15, .42); }
+    .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); }
+    .dialog-body { padding: 16px 18px 22px; overflow: auto; max-height: calc(86vh - 62px); }
+    .fulltext { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.75 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .analysis-detail h3 { margin: 17px 0 5px; font-size: 14px; }
+    .analysis-detail h3:first-child { margin-top: 0; }
+    .analysis-detail ul { margin: 4px 0; padding-left: 20px; }
+    .analysis-detail li { margin: 4px 0; }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; background: var(--ink); color: var(--surface); border-radius: 8px; padding: 8px 14px; font-size: 13px; box-shadow: var(--shadow); }
+    @media (max-width: 760px) { .intro { align-items: start; flex-direction: column; } .table-scroll { max-height: none; } }
+  </style>
+</head>
+<body>
+  <div class="admin-header"><div class="admin-frame">
+    <a class="admin-brand" href="/">Twin</a>
+    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/content" aria-current="page">内容管理</a><a href="/tools">Tools 广场</a><a href="/mcp">MCP</a><a href="/api">API</a></nav>
+  </div></div>
+  <main class="admin-main admin-frame">
+    <div class="intro">
+      <div>
+        <h1>内容管理</h1>
+        <p class="meta" id="summary" role="status">正在读取本机内容…</p>
+      </div>
+      <div class="toolbar">
+        <button type="button" id="refresh">刷新</button>
+        <a href="/feishu/tasks" style="font-size:13px">转写任务</a>
+      </div>
+    </div>
+    <section class="panel">
+      <div class="table-scroll" id="table-wrap" hidden>
+        <table aria-label="本机转写与识别内容">
+          <thead><tr><th scope="col">来源时间</th><th scope="col">内容属性</th><th scope="col">预览</th><th scope="col">分析结果（好在哪）</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="empty" hidden>还没有可管理的内容。<br>在飞书发一段录音、视频链接或图片，Twin 处理完会自动出现在这里。</p>
+    </section>
+    <p class="hint">提示：在任意一行上点右键，可以直接打开逐字稿所在文件夹；点「全文」查看完整转写。</p>
+  </main>
+
+  <div class="menu" id="menu" role="menu" hidden>
+    <button type="button" data-action="folder">打开所在文件夹</button>
+    <button type="button" data-action="reveal">在 Finder 中显示文件</button>
+    <button type="button" data-action="text">查看完整文字</button>
+    <button type="button" data-action="analyze">重新分析</button>
+    <button type="button" data-action="delete" class="danger">删除内容与文件</button>
+  </div>
+
+  <dialog id="dialog">
+    <div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" id="dialog-close">关闭</button></div>
+    <div class="dialog-body" id="dialog-body"></div>
+  </dialog>
+
+  <div class="toast" id="toast" hidden role="status"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const rows = $('rows');
+    const tableWrap = $('table-wrap');
+    const empty = $('empty');
+    const summary = $('summary');
+    const menu = $('menu');
+    const dialog = $('dialog');
+    const dialogTitle = $('dialog-title');
+    const dialogBody = $('dialog-body');
+    const toast = $('toast');
+    const sourceNames = {recording: '录音', link: '视频链接', image: '图片 OCR', text: '文字'};
+    const statusNames = {pending: '等待分析', running: '分析中', succeeded: '已完成', failed: '分析失败'};
+    let snapshot = '';
+    let refreshing = false;
+    let menuItem = null;
+    let toastTimer = null;
+
+    const node = (tag, className, text) => {
+      const item = document.createElement(tag);
+      if (className) item.className = className;
+      if (text !== undefined) item.textContent = text;
+      return item;
+    };
+
+    function notify(message) {
+      toast.textContent = message;
+      toast.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.hidden = true; }, 2800);
+    }
+
+    async function request(path, options = {}) {
+      const response = await fetch(path, {...options, cache: 'no-store'});
+      if (!response.ok) {
+        let detail = `HTTP ${response.status}`;
+        try { const payload = await response.json(); if (typeof payload.detail === 'string') detail = payload.detail; } catch {}
+        throw new Error(detail);
+      }
+      return response;
+    }
+
+    const formatTime = value => {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '—';
+      return date.toLocaleString('zh-CN', {year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'});
+    };
+    const formatEventTime = value => value ? formatTime(value) : '—';
+    const scoreClass = score => score >= 80 ? '' : score >= 60 ? 'mid' : 'low';
+    const shorten = (text, limit) => text && text.length > limit ? text.slice(0, limit) + '…' : (text || '');
+
+    function badge(item) {
+      const label = sourceNames[item.source_type] || item.source_label || item.source_type;
+      const el = node('span', `badge ${item.source_type}`, label);
+      return el;
+    }
+
+    function renderAnalysis(cell, item) {
+      const analysis = item.analysis || {};
+      if (analysis.status === 'succeeded' && analysis.result) {
+        const result = analysis.result;
+        const head = node('div', 'analysis-head');
+        head.append(node('span', `score ${scoreClass(result.score)}`, String(result.score ?? '—')));
+        head.append(node('span', 'verdict', result.verdict || '已分析'));
+        cell.append(head);
+
+        if (result.summary) cell.append(node('p', 'summary', result.summary));
+
+        const list = node('ul', 'strengths');
+        (result.strengths || []).slice(0, 2).forEach(strength => {
+          const li = node('li');
+          li.append(node('b', '', strength.point || '强项'));
+          if (strength.evidence) li.append(node('span', 'evidence', `：${shorten(strength.evidence, 72)}`));
+          list.append(li);
+        });
+        if (list.children.length) cell.append(list);
+
+        if (result.angles && result.angles.length) {
+          const angles = node('div', 'angles');
+          result.angles.slice(0, 3).forEach(angle => angles.append(node('span', 'chip', angle)));
+          cell.append(angles);
+        }
+
+        const foot = node('div', 'analysis-foot');
+        foot.append(node('span', 'meta', [analysis.model, `${item.char_count} 字`].filter(Boolean).join(' · ')));
+        const open = node('button', '', '完整分析');
+        open.type = 'button';
+        open.addEventListener('click', () => showAnalysis(item));
+        foot.append(open);
+        cell.append(foot);
+        return;
+      }
+
+      const running = analysis.status === 'running';
+      const pending = analysis.status === 'pending';
+      const state = node('div', `state ${analysis.status === 'failed' ? 'failed' : ''}`);
+      if (running || pending) state.append(node('span', 'spinner'));
+      state.append(node('span', '', running ? '本地千问正在分析…' : pending ? '排队等待分析' : '分析失败'));
+      cell.append(state);
+      if (analysis.error) cell.append(node('p', 'state-note', analysis.error));
+      if (!running) {
+        const retry = node('button', '', pending ? '立即分析' : '重试分析');
+        retry.type = 'button';
+        retry.style.marginTop = '7px';
+        retry.addEventListener('click', () => reanalyze(item, retry));
+        cell.append(retry);
+      }
+    }
+
+    function renderRow(item) {
+      const row = document.createElement('tr');
+      row.dataset.id = item.id;
+      row.addEventListener('contextmenu', event => openMenu(event, item));
+
+      const time = node('td', 'time', formatEventTime(item.source_time));
+      if (item.duration_seconds) time.append(node('small', '', `${item.duration_seconds} 秒`));
+      row.append(time);
+
+      const kind = node('td');
+      kind.append(badge(item));
+      const detail = node('div', 'meta', item.detail || '');
+      detail.style.marginTop = '6px';
+      detail.style.fontSize = '12px';
+      kind.append(detail);
+      if (item.source_url) {
+        const link = node('a', 'meta', shorten(item.source_url, 46));
+        link.href = item.source_url;
+        link.target = '_blank';
+        link.rel = 'noreferrer';
+        link.style.display = 'block';
+        link.style.fontSize = '12px';
+        link.style.marginTop = '5px';
+        link.style.overflowWrap = 'anywhere';
+        kind.append(link);
+      }
+      row.append(kind);
+
+      const preview = node('td');
+      preview.append(node('div', 'content-title', item.title || '未命名内容'));
+      preview.append(node('p', 'snippet', item.preview || '（没有可预览的文字）'));
+      const foot = node('div', 'preview-foot');
+      foot.append(node('span', 'meta', `${item.char_count} 字 · 右键打开文件夹`));
+      const actions = node('div', 'preview-actions');
+      const open = node('button', 'link-btn', '全文');
+      open.type = 'button';
+      open.addEventListener('click', () => showText(item));
+      const remove = node('button', 'link-btn danger', '删除');
+      remove.type = 'button';
+      remove.disabled = item.analysis.status === 'running';
+      remove.addEventListener('click', () => deleteContent(item));
+      actions.append(open, remove);
+      foot.append(actions);
+      preview.append(foot);
+      row.append(preview);
+
+      const analysis = node('td');
+      renderAnalysis(analysis, item);
+      row.append(analysis);
+      return row;
+    }
+
+    async function refresh() {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const response = await request('/api/content');
+        const items = await response.json();
+        const next = JSON.stringify(items);
+        if (next !== snapshot) {
+          rows.replaceChildren(...items.map(renderRow));
+          snapshot = next;
+        }
+        tableWrap.hidden = items.length === 0;
+        empty.hidden = items.length !== 0;
+        const done = items.filter(item => item.analysis.status === 'succeeded').length;
+        const busy = items.filter(item => ['pending', 'running'].includes(item.analysis.status)).length;
+        const failed = items.filter(item => item.analysis.status === 'failed').length;
+        const message = items.length
+          ? `共 ${items.length} 条 · 分析完成 ${done}${busy ? ` · 进行中 ${busy}` : ''}${failed ? ` · 失败 ${failed}` : ''}`
+          : '还没有可管理的内容。';
+        if (summary.textContent !== message) summary.textContent = message;
+      } catch (error) {
+        summary.textContent = `暂时无法读取内容：${error.message}`;
+      } finally {
+        refreshing = false;
+      }
+    }
+
+    function openMenu(event, item) {
+      event.preventDefault();
+      menuItem = item;
+      const width = 196, height = 216;
+      const left = Math.min(event.clientX, innerWidth - width - 8);
+      const top = Math.min(event.clientY, innerHeight - height - 8);
+      menu.style.left = `${Math.max(8, left)}px`;
+      menu.style.top = `${Math.max(8, top)}px`;
+      menu.hidden = false;
+      const reanalyze = menu.querySelector('[data-action="analyze"]');
+      reanalyze.hidden = item.analysis.status === 'running';
+      reanalyze.disabled = item.analysis.status === 'running';
+      const remove = menu.querySelector('[data-action="delete"]');
+      remove.hidden = item.analysis.status === 'running';
+      remove.disabled = item.analysis.status === 'running';
+    }
+
+    function closeMenu() { menu.hidden = true; menuItem = null; }
+
+    async function reveal(item, folder) {
+      try {
+        await request(`/api/content/${encodeURIComponent(item.id)}/reveal?folder=${folder}`, {method: 'POST'});
+        notify(folder ? '已在 Finder 中打开文件夹' : '已在 Finder 中定位文件');
+      } catch (error) {
+        notify(`打开失败：${error.message}`);
+      }
+    }
+
+    async function reanalyze(item, control) {
+      if (control) control.disabled = true;
+      try {
+        await request(`/api/content/${encodeURIComponent(item.id)}/analyze`, {method: 'POST'});
+        notify('已重新排队分析');
+        await refresh();
+      } catch (error) {
+        notify(`重新分析失败：${error.message}`);
+      } finally {
+        if (control) control.disabled = false;
+      }
+    }
+
+    async function deleteContent(item) {
+      const name = item.title || '这条内容';
+      if (!confirm(`删除「${name}」？\n\n会同时删除逐字稿、分析结果和原录音/图片文件，并清除任务记录。此操作无法恢复。`)) return;
+      try {
+        const response = await request(`/api/content/${encodeURIComponent(item.id)}`, {method: 'DELETE'});
+        const result = await response.json();
+        notify(`已删除 ${result.records} 条记录，移除 ${result.files.length} 个文件目录`);
+        if (dialog.open) dialog.close();
+        await refresh();
+      } catch (error) {
+        notify(`删除失败：${error.message}`);
+      }
+    }
+
+    function openDialog(title) {
+      dialogTitle.textContent = title;
+      dialogBody.replaceChildren();
+      if (!dialog.open) dialog.showModal();
+    }
+
+    async function showText(item) {
+      openDialog(item.title || '完整文字');
+      const loading = node('p', 'meta', '正在读取…');
+      dialogBody.append(loading);
+      try {
+        const response = await request(`/api/content/${encodeURIComponent(item.id)}/text`);
+        const text = await response.text();
+        loading.remove();
+        const pre = node('pre', 'fulltext', text || '（空）');
+        dialogBody.append(pre);
+        const copy = node('button', '', '复制全文');
+        copy.type = 'button';
+        copy.style.marginTop = '12px';
+        copy.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(text); notify('已复制'); }
+          catch { notify('浏览器不允许复制，请手动选择'); }
+        });
+        dialogBody.append(copy);
+        const path = node('p', 'meta', `文件夹：${item.folder}`);
+        path.style.marginTop = '10px';
+        dialogBody.append(path);
+      } catch (error) {
+        loading.textContent = `读取失败：${error.message}`;
+      }
+    }
+
+    function section(parent, title, content) {
+      if (!content) return;
+      parent.append(node('h3', '', title));
+      if (typeof content === 'string') { parent.append(node('p', '', content)); return; }
+      parent.append(content);
+    }
+
+    function showAnalysis(item) {
+      const result = item.analysis.result || {};
+      openDialog('完整分析');
+      const wrap = node('div', 'analysis-detail');
+      const head = node('div', 'analysis-head');
+      head.append(node('span', `score ${scoreClass(result.score)}`, String(result.score ?? '—')));
+      head.append(node('span', 'verdict', result.verdict || '—'));
+      wrap.append(head);
+      section(wrap, '总评', result.summary);
+      if (result.hook && (result.hook.text || result.hook.why)) {
+        const hook = node('div');
+        if (result.hook.text) hook.append(node('p', '', `原文钩子：${result.hook.text}`));
+        if (result.hook.type) hook.append(node('p', 'meta', `类型：${result.hook.type}`));
+        if (result.hook.why) hook.append(node('p', '', result.hook.why));
+        section(wrap, '钩子', hook);
+      }
+      if (result.strengths && result.strengths.length) {
+        const list = node('ul');
+        result.strengths.forEach(strength => {
+          const li = node('li');
+          li.append(node('b', '', strength.point || '强项'));
+          if (strength.evidence) li.append(node('span', '', `：${strength.evidence}`));
+          if (strength.traffic) li.append(node('div', 'meta', `流量作用：${strength.traffic}`));
+          list.append(li);
+        });
+        section(wrap, '好在哪', list);
+      }
+      section(wrap, '目标人群', result.audience);
+      if (result.angles && result.angles.length) {
+        const list = node('ul');
+        result.angles.forEach(angle => list.append(node('li', '', angle)));
+        section(wrap, '可延展选题', list);
+      }
+      if (result.risks && result.risks.length) {
+        const list = node('ul');
+        result.risks.forEach(risk => list.append(node('li', '', risk)));
+        section(wrap, '风险', list);
+      }
+      const footer = node('p', 'meta', [item.analysis.model, `${item.char_count} 字`, formatTime(item.source_time)].filter(Boolean).join(' · '));
+      footer.style.marginTop = '18px';
+      wrap.append(footer);
+      dialogBody.append(wrap);
+    }
+
+    document.addEventListener('click', event => {
+      if (!menu.hidden && !menu.contains(event.target)) closeMenu();
+    });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') closeMenu(); });
+    addEventListener('blur', closeMenu);
+    menu.addEventListener('click', async event => {
+      const action = event.target.dataset.action;
+      const item = menuItem;
+      closeMenu();
+      if (!action || !item) return;
+      if (action === 'folder') await reveal(item, true);
+      if (action === 'reveal') await reveal(item, false);
+      if (action === 'text') await showText(item);
+      if (action === 'analyze') await reanalyze(item);
+      if (action === 'delete') await deleteContent(item);
+    });
+    $('dialog-close').addEventListener('click', () => dialog.close());
+    $('refresh').addEventListener('click', refresh);
+    refresh();
+    setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+  </script>
+</body>
+</html>

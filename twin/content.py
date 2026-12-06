@@ -1,0 +1,421 @@
+"""内容管理：把本机 MCP 工具产出的文字收拢成内容，并自动做流量分析。"""
+
+import asyncio
+import fcntl
+import json
+import logging
+import os
+import re
+import subprocess
+import sys
+from contextlib import asynccontextmanager, suppress
+from pathlib import Path
+from typing import Optional
+from urllib.parse import urlsplit
+from uuid import NAMESPACE_URL, uuid5
+
+from sqlalchemy import select
+
+from twin.feishu.inbox import IMAGE_TASK, LINK_TASK, RECORDING_TASK
+from twin.models import ContentRecord, Task
+from twin.tools.artifacts import UPLOAD_ID
+from twin.tools.registry import ToolError
+from twin.tools.service import TOOL_TASK_TYPE, ToolService
+
+logger = logging.getLogger(__name__)
+
+ANALYSIS_TOOL = "content.analyze"
+MCP_TRANSCRIBE_TASK = "mcp.transcribe"
+ANALYSIS_MAX_CHARS = 6_000
+
+SOURCE_LABELS = {"recording": "录音", "link": "视频链接", "image": "图片 OCR", "text": "文字"}
+FEISHU_TYPES = (RECORDING_TASK, LINK_TASK, IMAGE_TASK)
+URL_PATTERN = re.compile(r"https?://[^\s\u3000<>\"'）)】]+")
+TIMESTAMP_PATTERN = re.compile(r"^\s*\[[0-9:.]+\s*-\s*[0-9:.]+\]\s*", re.MULTILINE)
+
+
+class ContentError(Exception):
+    pass
+
+
+class ContentNotFound(ContentError):
+    pass
+
+
+class ContentConflict(ContentError):
+    pass
+
+
+def _object(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _loads(raw: str) -> dict:
+    try:
+        value = json.loads(raw or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def readable_text(text: str) -> str:
+    """去掉逐字稿的时间戳前缀，保留正文。"""
+    return TIMESTAMP_PATTERN.sub("", text)
+
+
+def preview_text(text: str, limit: int = 240) -> str:
+    compact = " ".join(readable_text(text).split())
+    return compact if len(compact) <= limit else compact[:limit].rstrip() + "…"
+
+
+def first_sentence(text: str, limit: int = 52) -> str:
+    compact = " ".join(readable_text(text).split())
+    if not compact:
+        return ""
+    return compact if len(compact) <= limit else compact[:limit].rstrip() + "…"
+
+
+def link_title(raw: str, url: str) -> str:
+    title = URL_PATTERN.sub("", raw or "")
+    title = re.sub(r"^(?:给我文字|帮我转写|转写|提取文字|看这个)[：:]\s*", "", title.strip())
+    title = title.strip(" 【】[]（）() -—\t")
+    if title:
+        return title[:300]
+    host = urlsplit(url).hostname or "链接"
+    return f"视频链接 · {host}"
+
+
+def _duration(value) -> int:
+    try:
+        return max(0, round(float(value)))
+    except (TypeError, ValueError):
+        return 0
+
+
+class ContentService:
+    def __init__(self, tools: ToolService, data_dir: Path):
+        self.tools = tools
+        self.sessions = tools.session_factory
+        self.lock_path = data_dir / ".content-analysis.lock"
+        self.enabled = os.getenv("TWIN_CONTENT_ANALYSIS", "1").lower() not in ("0", "false", "no")
+
+    # ---- 发现与同步 -----------------------------------------------------
+    def sync(self) -> int:
+        """把新完成的 MCP 文本任务收进内容表，返回新增条数。"""
+        with self.sessions() as session:
+            existing = set(session.scalars(select(ContentRecord.id)).all())
+            tasks = session.scalars(
+                select(Task).where(Task.type == MCP_TRANSCRIBE_TASK, Task.status == "succeeded")
+                .order_by(Task.created_at.desc())
+            ).all()
+            if not tasks:
+                return 0
+            parents = self._parent_map(session)
+            added = 0
+            for task in tasks:
+                if task.id in existing:
+                    continue
+                record = self._build_record(task, parents.get(task.id))
+                if record is None:
+                    continue
+                session.add(record)
+                added += 1
+            if added:
+                session.commit()
+            return added
+
+    def _parent_map(self, session) -> dict:
+        rows = session.scalars(
+            select(Task).where(Task.type.in_(FEISHU_TYPES)).order_by(Task.created_at.desc())
+        ).all()
+        parents = {}
+        for row in rows:
+            child_id = _loads(row.output_json).get("tool_task_id")
+            if isinstance(child_id, str) and child_id:
+                parents.setdefault(child_id, row)
+        return parents
+
+    def _build_record(self, task: Task, parent: Optional[Task]) -> Optional[ContentRecord]:
+        output = _loads(task.output_json)
+        content = _object(output.get("content"))
+        source_type = str(content.get("source_type") or "text")
+        slot = "text" if source_type == "image" else "transcript"
+        artifact_id = _object(output.get("artifacts")).get(slot)
+        if not isinstance(artifact_id, str) or not artifact_id:
+            return None
+        try:
+            path = self.tools.artifacts.path(artifact_id)
+            text = path.read_text(encoding="utf-8", errors="replace")[:2_000_000]
+        except (ToolError, OSError):
+            return None
+        source_time = parent.created_at if parent is not None else task.created_at
+        title = str(content.get("title") or "").strip()
+        if source_type == "image":
+            snippet = first_sentence(text, 30)
+            if snippet:
+                title = f"图片文字 · {snippet}"
+        if not title:
+            title = first_sentence(text) or SOURCE_LABELS.get(source_type, "文字")
+        detail = str(content.get("detail") or "").strip()
+        if not detail:
+            detail = SOURCE_LABELS.get(source_type, "文字")
+        return ContentRecord(
+            id=task.id,
+            parent_task_id=parent.id if parent is not None else "",
+            source_type=source_type,
+            title=title[:500],
+            detail=detail[:500],
+            source_url=str(content.get("source_url") or "")[:1000],
+            text_artifact_id=artifact_id,
+            text_path=str(path),
+            preview=preview_text(text),
+            char_count=len(text.strip()),
+            duration_seconds=_duration(content.get("duration_seconds")),
+            source_time=source_time,
+        )
+
+    # ---- 对外读取 -------------------------------------------------------
+    def items(self) -> list[dict]:
+        with self.sessions() as session:
+            rows = session.scalars(
+                select(ContentRecord).order_by(ContentRecord.source_time.desc(), ContentRecord.id)
+            ).all()
+            return [self.serialize(row) for row in rows]
+
+    def serialize(self, row: ContentRecord) -> dict:
+        analysis = _loads(row.analysis_json)
+        folder = str(Path(row.text_path).parent)
+        try:
+            folder = str(self.path_for(row).parent)
+        except ContentNotFound:
+            pass
+        return {
+            "id": row.id,
+            "source_time": row.source_time.isoformat() + "Z",
+            "source_type": row.source_type,
+            "source_label": SOURCE_LABELS.get(row.source_type, row.source_type),
+            "title": row.title,
+            "detail": row.detail,
+            "source_url": row.source_url,
+            "preview": row.preview,
+            "char_count": row.char_count,
+            "duration_seconds": row.duration_seconds,
+            "text_artifact_id": row.text_artifact_id,
+            "folder": folder,
+            "analysis": {
+                "status": row.analysis_status,
+                "error": row.analysis_error,
+                "attempts": row.analysis_attempts,
+                "model": row.analysis_model,
+                "result": analysis if row.analysis_status == "succeeded" else None,
+            },
+        }
+
+    def get(self, session, content_id: str) -> ContentRecord:
+        row = session.get(ContentRecord, content_id)
+        if row is None:
+            raise ContentNotFound("content not found")
+        return row
+
+    def get_item(self, content_id: str) -> dict:
+        with self.sessions() as session:
+            return self.serialize(self.get(session, content_id))
+
+    def path_for(self, row: ContentRecord) -> Path:
+        try:
+            path = self.tools.artifacts.path(row.text_artifact_id)
+        except ToolError as exc:
+            raise ContentNotFound("content file is missing") from exc
+        return path
+
+    def read_text(self, content_id: str) -> str:
+        with self.sessions() as session:
+            row = self.get(session, content_id)
+            path = self.path_for(row)
+        try:
+            return path.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            raise ContentNotFound("content file is not readable") from exc
+
+    def reveal(self, content_id: str, folder: bool = False) -> dict:
+        if sys.platform != "darwin":
+            raise ContentError("打开文件夹只支持在 macOS 本机使用")
+        with self.sessions() as session:
+            row = self.get(session, content_id)
+            path = self.path_for(row)
+        target = path.parent if folder else path
+        arguments = ["open", str(target)] if folder else ["open", "-R", str(target)]
+        try:
+            subprocess.run(arguments, check=False, timeout=10,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ContentError("无法调用 Finder 打开文件夹") from exc
+        return {"path": str(path), "folder": str(path.parent), "opened": "folder" if folder else "file"}
+
+    def requeue(self, content_id: str) -> dict:
+        with self.sessions() as session:
+            row = self.get(session, content_id)
+            if row.analysis_status == "running":
+                raise ContentConflict("这条内容正在分析，请稍后再试")
+            row.analysis_status = "pending"
+            row.analysis_attempts += 1
+            row.analysis_error = None
+            row.analysis_task_id = ""
+            session.commit()
+            return self.serialize(row)
+
+    def delete(self, content_id: str) -> dict:
+        """删除内容、分析结果、原文件和相关任务记录。"""
+        with self.sessions() as session:
+            row = self.get(session, content_id)
+            source_task = session.get(Task, row.id)
+            parent = session.get(Task, row.parent_task_id) if row.parent_task_id else None
+            active = {"queued", "running", "retrying"}
+            if source_task is not None and source_task.status in active:
+                raise ContentConflict("这条内容还在转写，请稍后再删除")
+            if parent is not None and parent.status in active:
+                raise ContentConflict("这条内容的飞书任务还没结束，请稍后再删除")
+
+            analysis_tasks = []
+            for task in session.scalars(select(Task).where(Task.type == TOOL_TASK_TYPE)).all():
+                payload = _loads(task.input_json)
+                files = _object(payload.get("files"))
+                if (payload.get("tool_id") == ANALYSIS_TOOL
+                        and files.get("text") == row.text_artifact_id):
+                    analysis_tasks.append(task)
+            if row.analysis_status == "running" or any(
+                    task.status in active for task in analysis_tasks):
+                raise ContentConflict("这条内容正在分析，请稍后再删除")
+
+            upload_ids = self._upload_ids(source_task, parent)
+            files = []
+            for task_id in sorted({row.id, *(task.id for task in analysis_tasks)}):
+                if task_id and self.tools.artifacts.remove_task(task_id):
+                    files.append(str(self.tools.artifacts.results / task_id))
+            for upload_id in sorted(upload_ids):
+                if self.tools.artifacts.remove_upload(upload_id):
+                    files.append(str(self.tools.artifacts.uploads / upload_id))
+
+            tasks = [task for task in (source_task, parent, *analysis_tasks) if task is not None]
+            records = 0
+            seen = set()
+            for task in tasks:
+                if task.id not in seen:
+                    session.delete(task)
+                    seen.add(task.id)
+                    records += 1
+            session.delete(row)
+            session.commit()
+            return {"deleted": True, "id": content_id, "files": files, "records": records + 1}
+
+    def _upload_ids(self, source_task: Optional[Task], parent: Optional[Task]) -> set:
+        upload_ids = set()
+        if source_task is not None:
+            payload = _loads(source_task.input_json)
+            for value in _object(payload.get("files")).values():
+                if isinstance(value, str) and UPLOAD_ID.fullmatch(value):
+                    upload_ids.add(value)
+            source = payload.get("source")
+            if source_task.type == MCP_TRANSCRIBE_TASK and isinstance(source, str) and UPLOAD_ID.fullmatch(source):
+                upload_ids.add(source)
+        if parent is not None:
+            value = _loads(parent.output_json).get("source_artifact_id")
+            if isinstance(value, str) and UPLOAD_ID.fullmatch(value):
+                upload_ids.add(value)
+        return upload_ids
+
+    # ---- 后台分析 -------------------------------------------------------
+    @asynccontextmanager
+    async def worker(self):
+        if not self.enabled:
+            yield
+            return
+        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.lock_path.open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                yield
+                return
+            try:
+                self.sync()
+            except Exception:
+                logger.exception("could not discover local MCP content")
+            loop = asyncio.create_task(self._serve(), name="twin-content-analysis")
+            try:
+                yield
+            finally:
+                loop.cancel()
+                with suppress(asyncio.CancelledError):
+                    await loop
+
+    async def _serve(self) -> None:
+        while True:
+            try:
+                self.sync()
+                await self._advance()
+            except Exception:
+                logger.exception("content analysis worker could not complete its current step")
+            await asyncio.sleep(2)
+
+    async def _advance(self) -> None:
+        with self.sessions() as session:
+            running = session.scalars(
+                select(ContentRecord).where(ContentRecord.analysis_status == "running")
+            ).all()
+            still_running = False
+            for row in running:
+                task = session.get(Task, row.analysis_task_id) if row.analysis_task_id else None
+                if task is None:
+                    row.analysis_status = "pending"
+                    row.analysis_task_id = ""
+                    row.analysis_error = "分析任务丢失，已重新排队"
+                    continue
+                if task.status == "succeeded":
+                    output = _object(_loads(task.output_json).get("output"))
+                    row.analysis_json = json.dumps(output, ensure_ascii=False)
+                    row.analysis_model = str(output.get("model") or "")
+                    row.analysis_status = "succeeded"
+                    row.analysis_error = None
+                elif task.status in {"failed", "cancelled"}:
+                    row.analysis_status = "failed"
+                    row.analysis_error = (task.error or "分析工具执行失败")[:500]
+                else:
+                    still_running = True
+            session.commit()
+            if still_running:
+                return
+
+            row = session.scalars(
+                select(ContentRecord).where(ContentRecord.analysis_status == "pending")
+                .order_by(ContentRecord.source_time.desc(), ContentRecord.id).limit(1)
+            ).first()
+            if row is None:
+                return
+            try:
+                tool = self.tools.registry.require(ANALYSIS_TOOL, "workflow")
+            except ToolError:
+                row.analysis_error = "分析工具 content.analyze 未启用或未注册，请先在 Tools 广场注册并启用。"
+                session.commit()
+                return
+            child_id = uuid5(
+                NAMESPACE_URL,
+                f"twin:content-analysis:{row.id}:{tool.manifest.version}:{row.analysis_attempts}",
+            ).hex
+            child = session.get(Task, child_id)
+            if child is None:
+                try:
+                    child = self.tools.submit(
+                        session, ANALYSIS_TOOL, {"max_chars": ANALYSIS_MAX_CHARS},
+                        {"text": row.text_artifact_id}, caller="workflow", task_id=child_id,
+                    )
+                except ToolError as exc:
+                    row.analysis_status = "failed"
+                    row.analysis_error = f"无法提交分析：{exc}"[:500]
+                    session.commit()
+                    return
+            row.analysis_status = "running"
+            row.analysis_task_id = child.id
+            row.analysis_error = None
+            session.commit()
+

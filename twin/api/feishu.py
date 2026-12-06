@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import select
 
 from twin.api.tasks import serialize
@@ -46,6 +46,12 @@ def list_recordings(request: Request):
 
 @router.get("/inbox", include_in_schema=False, dependencies=[Depends(require_owner)])
 def recordings_page():
+    """旧书签统一指向内容管理。"""
+    return RedirectResponse(url="/content", status_code=307)
+
+
+@router.get("/tasks", include_in_schema=False, dependencies=[Depends(require_owner)])
+def recording_tasks_page():
     return FileResponse(Path(__file__).resolve().parents[1] / "static" / "recordings.html", media_type="text/html")
 
 

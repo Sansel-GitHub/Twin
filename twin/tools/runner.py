@@ -12,6 +12,11 @@ from twin.tools.artifacts import ArtifactStore
 from twin.tools.registry import RegisteredTool, ToolError, validate_value
 
 MAX_JSON_BYTES = 64 * 1024
+# 本地模型配置只给工具读，飞书密钥等其它环境变量仍然不进入子进程。
+TOOL_ENV = {
+    "TWIN_LOCAL_MODEL_BASE_URL", "TWIN_LOCAL_MODEL_API_KEY",
+    "TWIN_LOCAL_CHAT_MODEL", "TWIN_MODEL_TTL",
+}
 
 
 async def read_stdout(process: asyncio.subprocess.Process) -> bytes:
@@ -67,7 +72,8 @@ class ToolRunner:
             return {"output": result["output"], "artifacts": artifacts}
 
     async def _run_process(self, tool: RegisteredTool, workspace: Path, request_path: Path) -> Dict[str, Any]:
-        env = {key: value for key, value in os.environ.items() if key in {"PATH", "LANG"} or key.startswith("LC_")}
+        env = {key: value for key, value in os.environ.items()
+               if key in TOOL_ENV or key in {"PATH", "LANG"} or key.startswith("LC_")}
         env["TMPDIR"] = str(workspace)
         env["PYTHONIOENCODING"] = "utf-8"
         with request_path.open("rb") as stdin:

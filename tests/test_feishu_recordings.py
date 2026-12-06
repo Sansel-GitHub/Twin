@@ -79,28 +79,20 @@ def integration(settings, tmp_path, monkeypatch):
     http = httpx.AsyncClient(transport=httpx.MockTransport(provider.respond))
     monkeypatch.setattr(main, "FeishuClient", lambda app_id, secret: FeishuClient(app_id, secret, http))
     app = main.create_app(settings)
-    pack = tmp_path / "asr-stub"
-    pack.mkdir()
-    (pack / "tool.json").write_text(json.dumps({
-        "schema_version": 1, "id": "audio.transcribe", "version": "1.0.0",
-        "name": "Test transcriber", "description": "Records file size and writes a transcript fixture.",
-        "entrypoint": "run.py", "file_inputs": ["media"],
-        "input_schema": {"type": "object", "properties": {"timestamps": {"type": "boolean"}},
-                         "required": ["timestamps"], "additionalProperties": False},
-        "output_schema": {"type": "object"},
-    }))
-    (pack / "run.py").write_text("""
-import json
-import sys
-from pathlib import Path
 
-request = json.load(sys.stdin)
-assert request['input']['timestamps'] is True
-assert Path(request['files']['media']).stat().st_size == 50 * 1024 * 1024
-(Path(request['output_dir']) / 'transcript.txt').write_text('[00:00:00.000] 50 MiB accepted')
-print(json.dumps({'output': {}, 'artifacts': {'transcript': 'transcript.txt'}}))
-""")
-    app.state.tools.registry.install(pack, True, ("workflow",))
+    class FakeMcp:
+        def __init__(self):
+            self.calls = []
+
+        async def call_named(self, name, tool, arguments, timeout=300):
+            self.calls.append((name, tool, arguments))
+            return {"ok": True, "result": {
+                "state": "done", "text": "50 MiB accepted", "language": "zh",
+                "duration_sec": 2.0, "segment_count": 1,
+            }}
+
+    app.state.recordings.mcp = FakeMcp()
+    app.state.recordings.mcp_server = "infomcp"
     return app, provider
 
 
@@ -132,13 +124,30 @@ def test_direct_feishu_recording_streams_dedupes_and_replies(integration):
         assert client.get(f"/feishu/recordings/{task['id']}", headers={"Authorization": ""}).status_code == 403
         result = wait_for_status(client, task["id"], "succeeded")
         assert [result] == client.get("/feishu/recordings").json()
-        assert "下载逐字稿" in client.get("/feishu/inbox").text
+        assert "下载逐字稿" in client.get("/feishu/tasks").text
+        assert client.get("/feishu/inbox", follow_redirects=False).status_code == 307
         artifact_id = result["artifacts"]["transcript"]
-        assert client.get(f"/api/tools/artifacts/{artifact_id}").content.endswith(b"50 MiB accepted")
+        assert client.get(f"/api/tools/artifacts/{artifact_id}").content.strip() == b"50 MiB accepted"
         assert result["source_artifact_id"] == task["id"]
+
+        deadline = time.monotonic() + 8
+        content = None
+        while time.monotonic() < deadline:
+            rows = client.get("/api/content").json()
+            content = next((row for row in rows if row["id"] == result["tool_task_id"]), None)
+            if content is not None:
+                break
+            time.sleep(0.05)
+        assert content is not None
+        assert content["text_artifact_id"] == artifact_id
+        assert content["source_type"] == "recording"
+        assert content["preview"] == "50 MiB accepted"
     assert (provider.downloads, provider.uploads, provider.tokens) == (1, 1, 1)
     assert [reply["msg_type"] for _, reply in provider.replies] == ["text", "file"]
     assert all(path.endswith("/om_recording/reply") for path, _ in provider.replies)
+    [call] = app.state.recordings.mcp.calls
+    assert call[0] == "infomcp" and call[1] == "process"
+    assert call[2]["kind"] == "audio" and call[2]["input"].endswith("recording.m4a")
 
 
 def test_retry_resumes_reply_without_downloading_or_transcribing_again(integration):
@@ -184,3 +193,20 @@ def test_vendor_sdk_round_trip_preserves_message_fields():
     assert direct_sender(parsed) == "ou_owner"
     assert parsed["header"]["app_id"] == "cli_test"
     assert json.loads(parsed["event"]["message"]["content"])["file_key"] == "file_test"
+
+
+def test_mcp_text_formats_timestamped_segments(tmp_path):
+    from twin.feishu.workflow import RecordingWorkflow
+
+    transcript = tmp_path / "transcript.txt"
+    transcript.write_text("你好\n", encoding="utf-8")
+    (tmp_path / "segments.json").write_text(
+        json.dumps([{"start": 0.1, "end": 1.0, "text": "你好"},
+                    {"start": 1.0, "end": 2.0, "text": "世界"}], ensure_ascii=False),
+        encoding="utf-8")
+    text, count = RecordingWorkflow._mcp_text({
+        "state": "done", "text_path": str(transcript), "text": "你好 世界",
+    })
+    assert count == 2
+    assert "[0.1 - 1.0] 你好" in text
+    assert "[1.0 - 2.0] 世界" in text

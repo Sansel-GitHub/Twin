@@ -2,15 +2,18 @@ import asyncio
 import fcntl
 import json
 import logging
+import os
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
 import httpx
 from sqlalchemy import select, update
 
 from twin.feishu.client import FeishuClient, FeishuError, MAX_RECORDING_BYTES
+from twin.content import MCP_TRANSCRIBE_TASK, link_title
 from twin.feishu.inbox import CHAT_RESET_TASK, CHAT_TASK, IMAGE_TASK, LINK_TASK, RECORDING_TASK
 from twin.models import Task
 from twin.tools.registry import ToolError, ToolNotFound
@@ -35,6 +38,8 @@ class RecordingWorkflow:
 
     def __init__(self, data_dir: Path, tools: ToolService, client: FeishuClient):
         self.gateway = None
+        self.mcp = None
+        self.mcp_server = os.getenv("TWIN_TRANSCRIBE_SERVER", "infomcp")
         self.chat_model = "qwen3-4b-instruct-2507"
         self.lock_path = data_dir / ".feishu-recordings.lock"
         self.tools = tools
@@ -57,6 +62,9 @@ class RecordingWorkflow:
             with self.sessions() as session:
                 session.execute(update(Task).where(Task.type.in_((RECORDING_TASK, LINK_TASK, IMAGE_TASK, CHAT_TASK, CHAT_RESET_TASK)),
                                                    Task.status == "running").values(status="retrying"))
+                session.execute(update(Task).where(Task.type == MCP_TRANSCRIBE_TASK,
+                                                   Task.status == "running").values(
+                    status="failed", error="Twin 重启，MCP 转写中断；父任务会重新发起。"))
                 session.commit()
             loop = asyncio.create_task(self._serve(), name="twin-feishu-recordings")
             try:
@@ -219,30 +227,123 @@ class RecordingWorkflow:
         task.output_json = payload
 
     async def _transcription_task(self, parent: Task, data: dict) -> Task:
+        info = json.loads(parent.input_json)
+        filename = str(info.get("display_name") or "录音")
+        return await self._mcp_source_task(parent, "recording", data["source_artifact_id"],
+                                           title=filename, filename=filename)
+
+    async def _mcp_source_task(self, parent: Task, source_type: str, source: str, *,
+                               title: str, filename: str = "", source_url: str = "") -> Task:
+        if self.mcp is None:
+            raise ToolError("MCP Client 未启用：请先在 /mcp 页接入 infomcp。")
+        if source_type in {"recording", "image"}:
+            try:
+                media = str(self.tools.artifacts.path(source))
+            except ToolNotFound as exc:
+                raise ToolError("找不到源文件，请重新发送后再试。") from exc
+            source_input = media
+        else:
+            source_input = source
+
+        child_id = uuid5(NAMESPACE_URL,
+                         f"twin:mcp-transcribe:{parent.id}:{parent.attempts}:{source_type}").hex
         with self.sessions() as session:
-            child = session.get(Task, data["tool_task_id"]) if "tool_task_id" in data else None
-            if child is None or child.status == "failed":
-                tool = self.tools.registry.require("audio.transcribe", "workflow")
-                child_id = uuid5(NAMESPACE_URL, f"twin:recording:{parent.id}:{tool.manifest.version}").hex
-                child = session.get(Task, child_id)
-                if child is None:
-                    child = self.tools.submit(session, "audio.transcribe", {"timestamps": True},
-                                              {"media": data["source_artifact_id"]}, caller="workflow", task_id=child_id)
-                elif child.status == "failed" and parent.attempts > 1:
-                    await self.tools.retry(session, child)
-            data["tool_task_id"] = child.id
-        self._checkpoint(parent, "transcribe", data)
+            child = session.get(Task, child_id)
+            if child is not None and child.status == "succeeded":
+                return child
+            if child is None:
+                child = self.tasks.create(
+                    session, MCP_TRANSCRIBE_TASK, title=title or "MCP 转写",
+                    payload={"source_type": source_type, "source": source,
+                             "server": self.mcp_server}, task_id=child_id)
+            if child.status in {"queued", "retrying"}:
+                child = await self.tasks.transition(session, child, "running", stage="mcp")
+            elif child.status == "running":
+                raise ToolError("这次转写已经在运行，请稍后重试。")
+            elif child.status in {"failed", "cancelled"}:
+                raise ToolError("这次转写上次失败了，请重新发送或重试。")
 
-        while True:
-            with self.sessions() as session:
-                child = self.tools.get_task(session, data["tool_task_id"])
-                if child.status == "succeeded":
-                    return child
-                if child.status in {"failed", "cancelled"}:
-                    raise ToolError(child.error or "转写工具未完成，可在 Tools 广场检查工具状态。")
-            await asyncio.sleep(0.25)
+        try:
+            call = await self.mcp.call_named(
+                self.mcp_server, "process",
+                {"input": source_input, "kind": {"recording": "audio", "image": "image", "link": "url"}[source_type],
+                 "language": "auto", "translate": False, "max_wait": 3600},
+                timeout=3700,
+            )
+        except Exception as exc:
+            await self._fail_mcp_child(child_id, str(exc))
+            raise ToolError("MCP 转写失败：%s" % str(exc)[:300]) from exc
+        if not isinstance(call, dict) or not call.get("ok"):
+            error = (call or {}).get("result") if isinstance(call, dict) else None
+            await self._fail_mcp_child(child_id, "MCP 工具返回错误")
+            raise ToolError("MCP 转写失败：%s" % str(error)[:300])
 
+        try:
+            text, _segments = self._mcp_text(call.get("result"))
+            slot = "text" if source_type == "image" else "transcript"
+            artifact_id = self.tools.artifacts.write_text(child_id, child.attempts, slot, text)
+        except (ToolError, ValueError, OSError) as exc:
+            await self._fail_mcp_child(child_id, str(exc))
+            raise ToolError(str(exc)[:300]) from exc
 
+        result = call.get("result") if isinstance(call.get("result"), dict) else {}
+        duration = result.get("duration_sec") or 0
+        try:
+            duration_seconds = max(0, round(float(duration)))
+        except (TypeError, ValueError):
+            duration_seconds = 0
+        if source_type == "link":
+            host = urlsplit(source_url).hostname or "链接"
+            detail = " · ".join(part for part in (host, f"{duration_seconds} 秒" if duration_seconds else "", "链接转写") if part)
+        elif source_type == "image":
+            detail = " · ".join(part for part in (filename, "图片 OCR") if part)
+        else:
+            detail = " · ".join(part for part in (filename, f"{duration_seconds} 秒" if duration_seconds else "", "录音转写") if part)
+        output = {
+            "artifacts": {slot: artifact_id},
+            "content": {
+                "source_type": source_type,
+                "title": title,
+                "detail": detail,
+                "source_url": source_url,
+                "duration_seconds": duration_seconds,
+            },
+        }
+        with self.sessions() as session:
+            current = session.get(Task, child_id)
+            return await self.tasks.transition(session, current, "succeeded", stage="done", output=output)
+
+    async def _fail_mcp_child(self, child_id: str, error: str) -> None:
+        with self.sessions() as session:
+            child = session.get(Task, child_id)
+            if child is not None and child.status == "running":
+                await self.tasks.transition(session, child, "failed", stage="mcp", error=error[:500])
+
+    @staticmethod
+    def _mcp_text(result) -> tuple[str, int]:
+        if not isinstance(result, dict):
+            raise ToolError("MCP 转写返回了无法识别的结果。")
+        if result.get("state") not in (None, "done"):
+            raise ToolError(result.get("error") or "MCP 转写未完成，请重试。")
+        segments = []
+        text_path = result.get("text_path")
+        if text_path:
+            segment_file = Path(text_path).with_name("segments.json")
+            if segment_file.is_file():
+                try:
+                    segments = json.loads(segment_file.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    segments = []
+        lines = []
+        for segment in segments:
+            text = (segment.get("text") or "").strip()
+            if text:
+                lines.append(f"[{segment.get('start')} - {segment.get('end')}] {text}")
+        if not lines and str(result.get("text") or "").strip():
+            lines = [result["text"].strip()]
+        if not lines:
+            lines = ["未识别到人声。"]
+        return "\n".join(lines) + "\n", len(segments)
 
     def _chat_history(self, limit: int = 8):
         """最近几轮飞书对话，给模型一点上下文。"""
@@ -301,45 +402,15 @@ class RecordingWorkflow:
                                         output={"reply": reply})
 
     async def _image_task(self, parent: Task, artifact_id: str) -> Task:
-        with self.sessions() as session:
-            tool = self.tools.registry.require("image.ocr", "workflow")
-            child_id = uuid5(NAMESPACE_URL, f"twin:image:{parent.id}:{tool.manifest.version}").hex
-            child = session.get(Task, child_id)
-            if child is None:
-                child = self.tools.submit(session, "image.ocr", {}, {"image": artifact_id},
-                                          caller="workflow", task_id=child_id)
-            elif child.status == "failed" and parent.attempts > 1:
-                await self.tools.retry(session, child)
-
-        while True:
-            with self.sessions() as session:
-                child = self.tools.get_task(session, child_id)
-                if child.status == "succeeded":
-                    return child
-                if child.status in {"failed", "cancelled"}:
-                    raise ToolError(child.error or "图片识别工具未完成，可在 Tools 广场检查工具状态。")
-            await asyncio.sleep(0.25)
+        info = json.loads(parent.input_json)
+        filename = str(info.get("filename") or "图片")
+        return await self._mcp_source_task(parent, "image", artifact_id,
+                                           title=filename, filename=filename)
 
     async def _link_task(self, parent: Task, url: str) -> Task:
-        with self.sessions() as session:
-            tool = self.tools.registry.require("media.transcribe_link", "workflow")
-            child_id = uuid5(NAMESPACE_URL, f"twin:link:{parent.id}:{tool.manifest.version}").hex
-            child = session.get(Task, child_id)
-            if child is None:
-                child = self.tools.submit(session, "media.transcribe_link",
-                                          {"url": url, "timestamps": True}, {},
-                                          caller="workflow", task_id=child_id)
-            elif child.status == "failed" and parent.attempts > 1:
-                await self.tools.retry(session, child)
-
-        while True:
-            with self.sessions() as session:
-                child = self.tools.get_task(session, child_id)
-                if child.status == "succeeded":
-                    return child
-                if child.status in {"failed", "cancelled"}:
-                    raise ToolError(child.error or "链接转写工具未完成，可在 Tools 广场检查工具状态。")
-            await asyncio.sleep(0.25)
+        info = json.loads(parent.input_json)
+        title = link_title(str(info.get("text") or ""), url)
+        return await self._mcp_source_task(parent, "link", url, title=title, source_url=url)
 
 
 def reply_uuid(task_id: str, purpose: str) -> str:

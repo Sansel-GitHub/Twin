@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API · Twin</title>
+  <link rel="stylesheet" href="/static/admin.css">
+  <style>
+    :root { color-scheme: light dark; --bg: #f6f7f3; --surface: #fff; --ink: #1c2822; --muted: #55645b; --line: #dde4de; --green: #15704a; --soft: #edf6ef; --warn: #9e4b1f; --blue: #2a5d8f; --shadow: 0 18px 50px rgba(20,40,28,.18); }
+    @media (prefers-color-scheme: dark) { :root { --bg: #18201c; --surface: #232d27; --ink: #eff4ef; --muted: #b0beb2; --line: #415045; --green: #91dfae; --soft: #2d3f33; --warn: #ffba8f; --blue: #9dc6ee; --shadow: 0 18px 50px rgba(0,0,0,.45); } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 system-ui, -apple-system, "PingFang SC", sans-serif; }
+    a { color: var(--green); }
+    button, input { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 6px 11px; font: inherit; }
+    button { cursor: pointer; white-space: nowrap; }
+    button:hover { border-color: var(--green); }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(26px, 4vw, 38px); letter-spacing: -.05em; }
+    h2 { font-size: 17px; }
+    .intro { display: flex; justify-content: space-between; align-items: end; gap: 18px; margin-bottom: 18px; }
+    .meta, small { color: var(--muted); }
+    .meta { margin-top: 5px; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 14px; overflow: hidden; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+    .panel-body { padding: 14px 16px; }
+    .filter { width: min(320px, 100%); }
+    .group { border-top: 1px solid var(--line); }
+    .group:first-child { border-top: 0; }
+    .group h3 { margin: 0; padding: 12px 16px 6px; font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+    .endpoint { display: flex; gap: 12px; align-items: baseline; padding: 9px 16px; border-top: 1px dashed color-mix(in srgb, var(--line) 70%, transparent); }
+    .endpoint:first-of-type { border-top: 0; }
+    .method { flex: 0 0 58px; text-align: center; border-radius: 5px; padding: 1px 6px; font: 700 11px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; }
+    .get { color: var(--green); background: var(--soft); }
+    .post { color: var(--blue); background: #eaf2fa; }
+    .put { color: #8a5a12; background: #fdf4e7; }
+    .delete { color: var(--warn); background: #fbeee6; }
+    @media (prefers-color-scheme: dark) { .post { background: #223447; } .put { background: #3a2c1d; } .delete { background: #3a2419; } }
+    .path { flex: 0 0 34%; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+    .summary { flex: 1; color: var(--muted); overflow-wrap: anywhere; }
+    .auth { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .auth div { border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; background: var(--bg); }
+    .auth b { display: block; margin-bottom: 4px; }
+    .empty { padding: 26px 16px; color: var(--muted); text-align: center; }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; background: var(--ink); color: var(--surface); border-radius: 8px; padding: 8px 14px; font-size: 13px; box-shadow: var(--shadow); }
+    @media (max-width: 760px) { .intro { align-items: start; flex-direction: column; } .path { flex-basis: 40%; } .auth { grid-template-columns: 1fr; } .endpoint { flex-wrap: wrap; gap: 4px 10px; } .summary { flex-basis: 100%; padding-left: 68px; } }
+  </style>
+</head>
+<body>
+  <div class="admin-header"><div class="admin-frame">
+    <a class="admin-brand" href="/">Twin</a>
+    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/content">内容管理</a><a href="/tools">Tools 广场</a><a href="/mcp">MCP</a><a href="/api" aria-current="page">API</a></nav>
+  </div></div>
+  <main class="admin-main admin-frame">
+    <div class="intro">
+      <div><h1>API</h1><p class="meta" id="status" role="status">正在读取 OpenAPI…</p></div>
+      <div class="toolbar">
+        <a href="/docs" target="_blank" rel="noreferrer">Swagger 调试</a>
+        <a href="/redoc" target="_blank" rel="noreferrer">ReDoc</a>
+        <a href="/openapi.json" target="_blank" rel="noreferrer">OpenAPI JSON</a>
+        <button type="button" id="copy-base">复制地址</button>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>接口目录</h2><input class="filter" id="filter" type="search" placeholder="筛选路径、方法或说明…" aria-label="筛选接口"></div>
+      <div id="groups"></div>
+      <p class="empty" id="empty" hidden>没有匹配的接口。</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>连接与鉴权</h2><a href="/mcp">MCP 接入 →</a></div>
+      <div class="panel-body auth">
+        <div><b>本机同源</b><span class="meta">浏览器直接访问 <code id="base-url"></code>，无需额外认证。</span></div>
+        <div><b>非本机请求</b><span class="meta">设置 <code>TWIN_TOOLS_TOKEN</code> 后，请求头带 <code>Authorization: Bearer &lt;token&gt;</code>。</span></div>
+        <div><b>MCP 客户端</b><span class="meta">DSH / Claude / Trae 通过 stdio 连接独立的 <code>twin.mcp_server</code>，不占用 Twin 端口。</span></div>
+        <div><b>OpenAPI</b><span class="meta">机器可读描述在 <a href="/openapi.json">/openapi.json</a>；Swagger 调试页在 <a href="/docs">/docs</a>。</span></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" hidden role="status"></div>
+  <script>
+    const $ = id => document.getElementById(id);
+    const groups = $('groups');
+    const empty = $('empty');
+    const status = $('status');
+    const filter = $('filter');
+    const toast = $('toast');
+    const tagNames = {
+      system: '系统', tasks: '任务', content: '内容', tools: '工具', feishu: '飞书',
+      routes: '模型路由', 'model gateway': '模型网关', events: '事件',
+      mcp: 'MCP', admin: '管理', '可配置功能': '可配置功能', '本地工具': '本地工具'
+    };
+    const summaryNames = {
+      'Healthz': '健康检查', 'List Models': '模型列表', 'Chat': '对话', 'Embeddings': '向量化',
+      'Status': '网关状态', 'Put Provider': '保存模型服务', 'Put Model': '保存模型',
+      'Usage': '调用记录', 'Test Route': '测试路由', 'Get Features': '功能接口列表',
+      'Put Feature': '保存功能接口', 'Run Feature': '运行功能接口', 'Create Task': '创建任务',
+      'List Tasks': '任务列表', 'Get Task': '任务详情', 'Transition': '流转任务状态',
+      'List Routes': '路由列表', 'Upsert Route': '保存路由', 'Read Route': '路由详情',
+      'Stream Events': '事件流', 'List Tools': '工具列表', 'Get Tool': '工具详情',
+      'Run Tool': '运行工具', 'Get Run': '工具任务详情', 'Retry Run': '重试工具任务',
+      'Upload Artifact': '上传文件', 'Download Artifact': '下载文件',
+      'Receive Event': '接收飞书事件', 'Recording Status': '转写任务详情',
+      'List Recordings': '转写任务列表', 'Retry Recording': '重试转写任务',
+      'List Content': '内容列表', 'Get Content': '内容详情', 'Delete Content': '删除内容',
+      'Read Text': '读取全文', 'Analyze': '重新分析', 'Reveal': '打开文件夹',
+      'Mcp Status': 'MCP 服务状态'
+    };
+    const tagOrder = ['content', 'tasks', 'tools', 'feishu', 'model gateway', 'routes',
+      '可配置功能', 'mcp', 'events', 'system', 'admin'];
+    let endpoints = [];
+    let toastTimer = null;
+
+    const node = (tag, className, text) => {
+      const item = document.createElement(tag);
+      if (className) item.className = className;
+      if (text !== undefined) item.textContent = text;
+      return item;
+    };
+    function notify(message) {
+      toast.textContent = message;
+      toast.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.hidden = true; }, 2400);
+    }
+
+    function render() {
+      const query = filter.value.trim().toLowerCase();
+      const visible = endpoints.filter(item => !query ||
+        item.path.toLowerCase().includes(query) ||
+        item.method.includes(query) ||
+        (item.summary || '').toLowerCase().includes(query) ||
+        (tagNames[item.tag] || item.tag).toLowerCase().includes(query));
+      const byTag = new Map();
+      for (const item of visible) {
+        if (!byTag.has(item.tag)) byTag.set(item.tag, []);
+        byTag.get(item.tag).push(item);
+      }
+      groups.replaceChildren();
+      const rank = tag => tagOrder.includes(tag) ? tagOrder.indexOf(tag) : 99;
+      for (const [tag, items] of [...byTag.entries()].sort((a, b) =>
+        rank(a[0]) - rank(b[0]) || (tagNames[a[0]] || a[0]).localeCompare(tagNames[b[0]] || b[0], 'zh'))) {
+        const section = node('div', 'group');
+        section.append(node('h3', '', `${tagNames[tag] || tag} · ${items.length}`));
+        for (const item of items.sort((a, b) => a.path.localeCompare(b.path))) {
+          const row = node('div', 'endpoint');
+          row.append(node('span', `method ${item.method.toLowerCase()}`, item.method.toUpperCase()));
+          row.append(node('code', 'path', item.path));
+          row.append(node('span', 'summary', item.summary || item.id || ''));
+          section.append(row);
+        }
+        groups.append(section);
+      }
+      empty.hidden = visible.length !== 0;
+      status.textContent = visible.length === endpoints.length
+        ? `共 ${endpoints.length} 个接口`
+        : `匹配 ${visible.length} / ${endpoints.length} 个接口`;
+    }
+
+    async function load() {
+      try {
+        const response = await fetch('/openapi.json', {cache: 'no-store'});
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const spec = await response.json();
+        endpoints = [];
+        for (const [path, methods] of Object.entries(spec.paths || {})) {
+          for (const [method, operation] of Object.entries(methods || {})) {
+            if (!['get', 'post', 'put', 'delete', 'patch'].includes(method)) continue;
+            const tag = (operation.tags && operation.tags[0]) || '其它';
+            endpoints.push({
+              method,
+              path,
+              tag,
+              summary: summaryNames[operation.summary] || operation.summary || operation.description || '',
+              id: operation.operationId || ''
+            });
+          }
+        }
+        render();
+      } catch (error) {
+        status.textContent = `无法读取 OpenAPI：${error.message}`;
+        empty.hidden = false;
+        empty.textContent = '无法读取接口目录，请直接打开 /docs 或 /openapi.json。';
+      }
+    }
+
+    filter.addEventListener('input', render);
+    $('copy-base').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(location.origin);
+        notify('已复制 ' + location.origin);
+      } catch {
+        notify('浏览器不允许复制');
+      }
+    });
+    $('base-url').textContent = location.origin;
+    load();
+  </script>
+</body>
+</html>

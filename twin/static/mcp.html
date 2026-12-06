@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MCP · Twin</title>
+  <link rel="stylesheet" href="/static/admin.css">
+  <style>
+    :root { color-scheme: light dark; --bg: #f6f7f3; --surface: #fff; --ink: #1c2822; --muted: #55645b; --line: #dde4de; --green: #15704a; --soft: #edf6ef; --warn: #9e4b1f; --shadow: 0 18px 50px rgba(20,40,28,.18); }
+    @media (prefers-color-scheme: dark) { :root { --bg: #18201c; --surface: #232d27; --ink: #eff4ef; --muted: #b0beb2; --line: #415045; --green: #91dfae; --soft: #2d3f33; --warn: #ffba8f; --shadow: 0 18px 50px rgba(0,0,0,.45); } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 system-ui, -apple-system, "PingFang SC", sans-serif; }
+    a { color: var(--green); }
+    button { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 6px 11px; font: inherit; cursor: pointer; white-space: nowrap; }
+    button:hover { border-color: var(--green); }
+    code { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(26px, 4vw, 38px); letter-spacing: -.05em; }
+    h2 { font-size: 17px; }
+    .intro { display: flex; justify-content: space-between; align-items: end; gap: 18px; margin-bottom: 18px; }
+    .meta, small { color: var(--muted); }
+    .meta { margin-top: 5px; }
+    .toolbar { display: flex; gap: 8px; align-items: center; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 14px; overflow: hidden; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+    .panel-body { padding: 14px 16px; }
+    .status { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--soft); }
+    .dot.off { background: var(--warn); box-shadow: 0 0 0 3px #fbeee6; }
+    .kv { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 7px 12px; font-size: 13px; }
+    .kv dt { color: var(--muted); }
+    .kv dd { margin: 0; overflow-wrap: anywhere; }
+    .tools { width: 100%; border-collapse: collapse; text-align: left; }
+    .tools th, .tools td { border-top: 1px solid var(--line); padding: 9px 16px; vertical-align: top; }
+    .tools th { color: var(--muted); font-weight: 550; white-space: nowrap; }
+    .tools code { color: var(--green); white-space: nowrap; overflow-wrap: normal; }
+    .tools td:first-child { width: 160px; }
+    .snippet { position: relative; }
+    .snippet pre { margin: 0; padding: 14px 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; overflow: auto; max-height: 330px; font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .snippet button { position: absolute; top: 9px; right: 9px; font-size: 12px; padding: 3px 8px; }
+    .note { color: var(--muted); font-size: 13px; }
+    .callout { border-left: 3px solid var(--green); background: var(--soft); border-radius: 0 8px 8px 0; padding: 11px 13px; margin-top: 12px; color: var(--muted); }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; background: var(--ink); color: var(--surface); border-radius: 8px; padding: 8px 14px; font-size: 13px; box-shadow: var(--shadow); }
+
+    .servers { width: 100%; border-collapse: collapse; text-align: left; }
+    .servers th, .servers td { border-top: 1px solid var(--line); padding: 10px 16px; vertical-align: top; }
+    .servers th { color: var(--muted); font-weight: 550; white-space: nowrap; }
+    .servers tr:first-child td { border-top: 0; }
+    .servers code { color: var(--green); white-space: nowrap; }
+    .servers small { display: block; margin-top: 2px; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .actions button { font-size: 12px; padding: 3px 8px; }
+    .actions button.danger { color: var(--warn); }
+    .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; }
+    .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+    .pill.ready::before { background: var(--green); }
+    .pill.error::before { background: var(--warn); }
+    .editor { border-top: 1px solid var(--line); padding: 14px 16px 16px; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .fields label { display: block; font-size: 13px; color: var(--muted); }
+    .fields input, .fields select, .fields textarea { display: block; width: 100%; margin-top: 3px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 6px 9px; font: inherit; }
+    .fields textarea { resize: vertical; }
+    .fields .full { grid-column: 1 / -1; }
+    .editor-actions { display: flex; gap: 8px; align-items: center; }
+    .dialog { width: min(760px, calc(100% - 32px)); max-height: 86vh; padding: 0; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+    .dialog::backdrop { background: rgba(12, 20, 15, .42); }
+    .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); }
+    .dialog-body { padding: 16px 18px 22px; overflow: auto; max-height: calc(86vh - 62px); }
+    .dialog-body label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+    .dialog-body select, .dialog-body textarea { display: block; width: 100%; margin-top: 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 7px 9px; font: inherit; }
+    .dialog-body textarea { font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+    .result { margin: 12px 0 0; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; max-height: 360px; overflow: auto; font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .tool-list { display: grid; gap: 8px; }
+    .tool-card { border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; background: var(--bg); }
+    .tool-card b { color: var(--green); }
+    .tool-card p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+    .tool-card pre { margin: 6px 0 0; color: var(--muted); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; gap: 0; } }
+    @media (max-width: 760px) { .intro { align-items: start; flex-direction: column; } .kv { grid-template-columns: 1fr; gap: 2px; } .kv dd { margin-bottom: 7px; } }
+  </style>
+</head>
+<body>
+  <div class="admin-header"><div class="admin-frame">
+    <a class="admin-brand" href="/">Twin</a>
+    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/content">内容管理</a><a href="/tools">Tools 广场</a><a href="/mcp" aria-current="page">MCP</a><a href="/api">API</a></nav>
+  </div></div>
+  <main class="admin-main admin-frame">
+    <div class="intro">
+      <div>
+        <h1>MCP</h1>
+        <p class="meta" id="summary" role="status">正在读取 MCP 服务状态…</p>
+      </div>
+      <div class="toolbar"><button type="button" id="refresh">刷新</button></div>
+    </div>
+
+    <div class="grid">
+      <section class="panel">
+        <div class="panel-head"><h2>服务状态</h2><span class="meta" id="version"></span></div>
+        <div class="panel-body">
+          <div class="status"><span class="dot" id="dot"></span><strong id="state">读取中…</strong></div>
+          <dl class="kv">
+            <dt>传输</dt><dd id="transport">stdio</dd>
+            <dt>启动命令</dt><dd><code id="command"></code></dd>
+            <dt>工作目录</dt><dd><code id="cwd"></code></dd>
+            <dt>Twin 地址</dt><dd><code id="base-url"></code></dd>
+            <dt>鉴权</dt><dd id="auth"></dd>
+          </dl>
+          <p class="callout" id="hint"></p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>已暴露工具</h2><span class="meta">给 DSH / Claude / Trae 调用</span></div>
+        <div class="panel-body" style="padding:0">
+          <table class="tools" aria-label="Twin MCP 工具">
+            <thead><tr><th>工具</th><th>作用</th></tr></thead>
+            <tbody id="tools"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>外部 MCP 服务</h2>
+        <div class="toolbar"><span class="meta">Twin 作为 Client / Host</span><button type="button" id="add-server">新增外部服务</button></div>
+      </div>
+      <div class="panel-body" style="padding:0">
+        <p class="note" style="padding:14px 16px 0">把任何 MCP Server 接进来，测试连接、发现工具并直接调用。录音、视频链接、图片的转写/OCR 也走这里；Tools 广场只保留 Twin 自己的分析工具。</p>
+        <table class="servers" aria-label="外部 MCP 服务">
+          <thead><tr><th>服务</th><th>传输</th><th>状态</th><th>工具</th><th>操作</th></tr></thead>
+          <tbody id="server-rows"></tbody>
+        </table>
+        <p class="empty" id="server-empty" hidden style="padding:18px 16px;color:var(--muted)">还没有外部 MCP 服务。点「新增外部服务」接入 infomcp 或其它 MCP。</p>
+      </div>
+      <div class="editor" id="server-editor" hidden>
+        <form id="server-form">
+          <div class="fields">
+            <label>服务名称<input name="name" required maxlength="40" pattern="[a-z][a-z0-9_\-]{0,39}" placeholder="infomcp"></label>
+            <label>显示名<input name="label" maxlength="160" placeholder="本地音视频转文字"></label>
+            <label>传输方式<select name="transport"><option value="stdio">stdio</option><option value="http">Streamable HTTP</option></select></label>
+            <label>启用<input name="enabled" type="checkbox" checked></label>
+            <label class="full stdio-field">启动命令<input name="command" maxlength="500" placeholder="/path/to/.venv/bin/python"></label>
+            <label class="full stdio-field">启动参数（JSON 数组）<textarea name="args" rows="3" placeholder='["-m", "infomcp.mcp_server"]'>[]</textarea></label>
+            <label class="full stdio-field">工作目录<input name="cwd" maxlength="500" placeholder="/path/to/server"></label>
+            <label class="full stdio-field">环境变量（JSON 对象）<textarea name="env" rows="3" placeholder='{"KEY": "value"}'></textarea></label>
+            <label class="full http-field" hidden>HTTP 地址<input name="url" maxlength="1000" placeholder="http://127.0.0.1:8766/mcp"></label>
+          </div>
+          <div class="editor-actions"><button type="submit">保存服务</button><button type="button" id="cancel-editor">取消</button><span class="meta" id="server-form-message" role="status"></span></div>
+        </form>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>接到 DSH</h2><span class="meta">配置型 bundle · stdio</span></div>
+      <div class="panel-body">
+        <p class="note">在 DSH 里新增一个配置型 bundle，把下面这段放进它的 <code>cordis.patch.yml</code>，再把这个 bundle 加进 profile 的 <code>dsh.profile.bundles</code>。不需要改 Twin 的端口。</p>
+        <div class="snippet"><button type="button" data-copy="dsh">复制</button><pre id="dsh"></pre></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>通用 mcpServers 配置</h2><span class="meta">Claude Desktop / 其它客户端</span></div>
+      <div class="panel-body">
+        <div class="snippet"><button type="button" data-copy="json">复制</button><pre id="json"></pre></div>
+        <p class="note" style="margin-top:10px">MCP 进程只调用 Twin 的本机 HTTP API；Twin 没启动时工具会返回连接错误。设置了 <code>TWIN_TOOLS_TOKEN</code> 时，客户端的环境变量里也要带同一份 token。</p>
+        <p class="callout" style="margin-top:12px">这一页同时管理两个方向：上方是 <strong>Twin 对外提供 MCP</strong>（Server），中间是 <strong>Twin 接入外部 MCP</strong>（Client / Host）。两者互不影响，也不改变 Tools 广场和自动分析链路。</p>
+      </div>
+    </section>
+  </main>
+
+
+  <dialog class="dialog" id="call-dialog">
+    <div class="dialog-head"><h2 id="call-title">调用 MCP 工具</h2><button type="button" id="call-close">关闭</button></div>
+    <div class="dialog-body">
+      <label>工具<select id="call-tool"></select></label>
+      <label>参数 JSON<textarea id="call-args" rows="7">{}</textarea></label>
+      <button type="button" id="call-run">调用</button>
+      <pre class="result" id="call-result" hidden></pre>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="tools-dialog">
+    <div class="dialog-head"><h2 id="tools-title">工具</h2><button type="button" id="tools-close">关闭</button></div>
+    <div class="dialog-body" id="tools-body"></div>
+  </dialog>
+
+  <div class="toast" id="toast" hidden role="status"></div>
+  <script>
+    const $ = id => document.getElementById(id);
+    let snapshot = '';
+    let toastTimer = null;
+
+    const node = (tag, className, text) => {
+      const item = document.createElement(tag);
+      if (className) item.className = className;
+      if (text !== undefined) item.textContent = text;
+      return item;
+    };
+    function notify(message) {
+      $('toast').textContent = message;
+      $('toast').hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2400);
+    }
+
+    function render(data) {
+      $('dot').className = `dot ${data.available ? '' : 'off'}`;
+      $('state').textContent = data.available ? '可用' : '缺少 mcp 依赖';
+      $('version').textContent = data.mcp_version ? `mcp ${data.mcp_version}` : '';
+      $('transport').textContent = data.transport;
+      $('command').textContent = [data.command, ...(data.args || [])].join(' ');
+      $('cwd').textContent = data.cwd;
+      $('base-url').textContent = data.base_url;
+      $('auth').textContent = data.has_token
+        ? '已设置 TWIN_TOOLS_TOKEN；MCP 客户端需要用同一份 token'
+        : '本机回环访问，不需要 token';
+      $('hint').textContent = data.available
+        ? 'MCP 服务是独立 stdio 进程，只在客户端拉起时运行；它把调用转给 Twin 的本机 HTTP API。'
+        : `缺少 mcp 依赖。${data.install_hint || ''}，安装后刷新本页。`;
+      $('dsh').textContent = data.dsh_patch || '';
+      $('json').textContent = JSON.stringify(data.config || {}, null, 2);
+
+      const rows = $('tools');
+      rows.replaceChildren();
+      for (const tool of data.tools || []) {
+        const row = document.createElement('tr');
+        const name = node('td');
+        name.append(node('code', '', tool.name));
+        const detail = node('td', 'meta', tool.description || '');
+        row.append(name, detail);
+        rows.append(row);
+      }
+      $('summary').textContent = data.available
+        ? `Twin MCP 已就绪 · ${(data.tools || []).length} 个工具 · stdio`
+        : 'Twin MCP 缺少依赖，安装后刷新';
+    }
+
+    async function refresh() {
+      try {
+        const response = await fetch('/api/mcp/status', {cache: 'no-store'});
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        const next = JSON.stringify(data);
+        if (next !== snapshot) {
+          render(data);
+          snapshot = next;
+        }
+      } catch (error) {
+        $('state').textContent = `读取失败：${error.message}`;
+        $('dot').className = 'dot off';
+      }
+    }
+
+
+    let servers = [];
+    let editingId = null;
+    let callServer = null;
+    const transportNames = {stdio: 'stdio', http: 'HTTP'};
+    const serverStates = {ready: '可用', error: '连接失败', unchecked: '待测试', disabled: '已停用'};
+
+    async function jsonRequest(path, options = {}) {
+      const response = await fetch(path, {...options, cache: 'no-store'});
+      let payload = null;
+      try { payload = await response.json(); } catch {}
+      if (!response.ok) throw new Error((payload && payload.detail) || `HTTP ${response.status}`);
+      return payload;
+    }
+
+    function actionButton(label, action, className = '') {
+      const button = node('button', className, label);
+      button.type = 'button';
+      button.addEventListener('click', action);
+      return button;
+    }
+
+    function renderServers() {
+      const body = $('server-rows');
+      body.replaceChildren();
+      $('server-empty').hidden = servers.length !== 0;
+      for (const server of servers) {
+        const row = document.createElement('tr');
+        const name = node('td');
+        name.append(node('code', '', server.name));
+        if (server.label && server.label !== server.name) name.append(node('small', 'meta', server.label));
+        row.append(name);
+        row.append(node('td', 'meta', transportNames[server.transport] || server.transport));
+        const state = node('td');
+        state.append(node('span', `pill ${server.status}`, serverStates[server.status] || server.status));
+        row.append(state);
+        row.append(node('td', 'meta', `${(server.tools || []).length} 个`));
+        const actions = node('td');
+        const wrap = node('div', 'actions');
+        wrap.append(
+          actionButton('测试', () => testServer(server)),
+          actionButton('工具', () => showTools(server)),
+          actionButton('调用', () => openCall(server)),
+          actionButton('编辑', () => openEditor(server)),
+          actionButton('删除', () => deleteServer(server), 'danger')
+        );
+        actions.append(wrap);
+        row.append(actions);
+        body.append(row);
+      }
+    }
+
+    async function loadServers() {
+      try {
+        servers = await jsonRequest('/api/mcp/servers');
+        renderServers();
+      } catch (error) {
+        notify(`读取外部 MCP 失败：${error.message}`);
+      }
+    }
+
+    async function testServer(server) {
+      notify(`正在连接 ${server.name}…`);
+      try {
+        const data = await jsonRequest(`/api/mcp/servers/${encodeURIComponent(server.id)}/test`, {method: 'POST'});
+        await loadServers();
+        notify(`连接成功，发现 ${(data.tools || []).length} 个工具`);
+        showTools(data);
+      } catch (error) {
+        await loadServers();
+        notify(`连接失败：${error.message}`);
+      }
+    }
+
+    function showTools(server) {
+      const tools = server.tools || [];
+      if (!tools.length) {
+        notify('还没有发现工具，先点「测试」连接一次');
+        return;
+      }
+      $('tools-title').textContent = `${server.name} · ${tools.length} 个工具`;
+      const body = $('tools-body');
+      body.replaceChildren();
+      const list = node('div', 'tool-list');
+      for (const tool of tools) {
+        const card = node('div', 'tool-card');
+        card.append(node('b', '', tool.name));
+        if (tool.description) card.append(node('p', '', tool.description));
+        if (tool.input_schema && Object.keys(tool.input_schema).length) {
+          card.append(node('pre', '', JSON.stringify(tool.input_schema, null, 2)));
+        }
+        list.append(card);
+      }
+      body.append(list);
+      $('tools-dialog').showModal();
+    }
+
+    function defaultsFor(tool) {
+      const schema = (tool && tool.input_schema) || {};
+      const properties = schema.properties || {};
+      const args = {};
+      for (const key of schema.required || []) {
+        const type = (properties[key] || {}).type;
+        if (type === 'number' || type === 'integer') args[key] = 0;
+        else if (type === 'boolean') args[key] = false;
+        else if (type === 'array') args[key] = [];
+        else if (type === 'object') args[key] = {};
+        else args[key] = '';
+      }
+      return args;
+    }
+
+    function openCall(server) {
+      const tools = server.tools || [];
+      if (!tools.length) {
+        notify('还没有发现工具，先点「测试」连接一次');
+        return;
+      }
+      callServer = server;
+      $('call-title').textContent = `调用 ${server.name}`;
+      const select = $('call-tool');
+      select.replaceChildren(...tools.map(tool => {
+        const option = node('option', '', tool.name);
+        option.value = tool.name;
+        return option;
+      }));
+      $('call-args').value = JSON.stringify(defaultsFor(tools[0]), null, 2);
+      $('call-result').hidden = true;
+      $('call-result').textContent = '';
+      $('call-dialog').showModal();
+    }
+
+    async function runCall() {
+      if (!callServer) return;
+      let args;
+      try {
+        args = JSON.parse($('call-args').value || '{}');
+      } catch {
+        notify('参数不是有效的 JSON');
+        return;
+      }
+      if (!args || Array.isArray(args) || typeof args !== 'object') {
+        notify('参数必须是 JSON 对象');
+        return;
+      }
+      const button = $('call-run');
+      button.disabled = true;
+      button.textContent = '调用中…';
+      try {
+        const data = await jsonRequest(`/api/mcp/servers/${encodeURIComponent(callServer.id)}/call`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({tool: $('call-tool').value, arguments: args})
+        });
+        const result = $('call-result');
+        result.textContent = JSON.stringify(data, null, 2);
+        result.hidden = false;
+        notify(data.ok ? '调用成功' : '工具返回错误');
+      } catch (error) {
+        const result = $('call-result');
+        result.textContent = `调用失败：${error.message}`;
+        result.hidden = false;
+        notify(`调用失败：${error.message}`);
+      } finally {
+        button.disabled = false;
+        button.textContent = '调用';
+      }
+    }
+
+    function toggleTransport() {
+      const transport = $('server-form').elements.namedItem('transport').value;
+      document.querySelectorAll('.stdio-field').forEach(item => { item.hidden = transport !== 'stdio'; });
+      document.querySelectorAll('.http-field').forEach(item => { item.hidden = transport !== 'http'; });
+    }
+
+    function openEditor(server) {
+      editingId = server ? server.id : null;
+      const form = $('server-form');
+      form.reset();
+      form.elements.namedItem('name').value = server ? server.name : '';
+      form.elements.namedItem('label').value = server ? server.label : '';
+      form.elements.namedItem('transport').value = server ? server.transport : 'stdio';
+      form.elements.namedItem('command').value = server ? server.command : '';
+      form.elements.namedItem('args').value = JSON.stringify(server ? server.args : [], null, 2);
+      form.elements.namedItem('cwd').value = server ? server.cwd : '';
+      form.elements.namedItem('env').value = JSON.stringify(server ? server.env : {}, null, 2);
+      form.elements.namedItem('url').value = server ? server.url : '';
+      form.elements.namedItem('enabled').checked = server ? server.enabled : true;
+      $('server-form-message').textContent = server ? `编辑 ${server.name}` : '新增外部 MCP 服务';
+      toggleTransport();
+      $('server-editor').hidden = false;
+      $('server-editor').scrollIntoView({behavior: 'smooth', block: 'start'});
+    }
+
+    async function saveServer(event) {
+      event.preventDefault();
+      const form = $('server-form');
+      const field = name => form.elements.namedItem(name).value;
+      let args, env;
+      try {
+        args = JSON.parse(field('args') || '[]');
+        env = JSON.parse(field('env') || '{}');
+      } catch {
+        notify('启动参数或环境变量不是有效的 JSON');
+        return;
+      }
+      if (!Array.isArray(args)) { notify('启动参数必须是 JSON 数组'); return; }
+      if (!env || Array.isArray(env) || typeof env !== 'object') { notify('环境变量必须是 JSON 对象'); return; }
+      const body = {
+        name: field('name'), label: field('label'), transport: field('transport'),
+        command: field('command'), args, cwd: field('cwd'), env,
+        url: field('url'), enabled: form.elements.namedItem('enabled').checked
+      };
+      try {
+        const path = editingId ? `/api/mcp/servers/${encodeURIComponent(editingId)}` : '/api/mcp/servers';
+        await jsonRequest(path, {
+          method: editingId ? 'PUT' : 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(body)
+        });
+        $('server-editor').hidden = true;
+        await loadServers();
+        notify(editingId ? '服务已保存' : '服务已添加');
+      } catch (error) {
+        notify(`保存失败：${error.message}`);
+      }
+    }
+
+    async function deleteServer(server) {
+      if (!confirm(`删除外部 MCP 服务「${server.name}」？只删除 Twin 的连接配置，不删除远端数据。`)) return;
+      try {
+        await jsonRequest(`/api/mcp/servers/${encodeURIComponent(server.id)}`, {method: 'DELETE'});
+        await loadServers();
+        notify('已删除外部 MCP 服务');
+      } catch (error) {
+        notify(`删除失败：${error.message}`);
+      }
+    }
+
+    document.addEventListener('click', async event => {
+      const button = event.target.closest('[data-copy]');
+      if (!button) return;
+      const target = button.dataset.copy === 'dsh' ? $('dsh') : $('json');
+      try {
+        await navigator.clipboard.writeText(target.textContent);
+        notify('已复制');
+      } catch {
+        notify('浏览器不允许复制，请手动选择');
+      }
+    });
+    $('refresh').addEventListener('click', refresh);
+    $('add-server').addEventListener('click', () => openEditor(null));
+    $('cancel-editor').addEventListener('click', () => { $('server-editor').hidden = true; });
+    $('server-form').addEventListener('submit', saveServer);
+    $('server-form').elements.namedItem('transport').addEventListener('change', toggleTransport);
+    $('call-close').addEventListener('click', () => $('call-dialog').close());
+    $('tools-close').addEventListener('click', () => $('tools-dialog').close());
+    $('call-run').addEventListener('click', runCall);
+    $('call-tool').addEventListener('change', () => {
+      if (!callServer) return;
+      const tool = (callServer.tools || []).find(item => item.name === $('call-tool').value);
+      $('call-args').value = JSON.stringify(defaultsFor(tool), null, 2);
+    });
+    refresh();
+    loadServers();
+  </script>
+</body>
+</html>

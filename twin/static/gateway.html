@@ -4,20 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理后台 · Twin</title>
+  <link rel="stylesheet" href="/static/admin.css">
   <style>
     :root { color-scheme: light dark; --bg: #f6f7f3; --surface: #fff; --ink: #1c2822; --muted: #55645b; --line: #dde4de; --green: #15704a; --soft: #edf6ef; --warn: #9e4b1f; }
     @media (prefers-color-scheme: dark) { :root { --bg: #18201c; --surface: #232d27; --ink: #eff4ef; --muted: #b0beb2; --line: #415045; --green: #91dfae; --soft: #2d3f33; --warn: #ffba8f; } }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; }
     a { color: var(--green); }
-    .frame { width: min(1160px, calc(100% - 40px)); margin: auto; }
-    header { background: var(--surface); border-bottom: 1px solid var(--line); }
-    header .frame { display: flex; align-items: center; gap: 26px; min-height: 62px; }
-    .brand { color: var(--ink); font-weight: 760; font-size: 23px; text-decoration: none; letter-spacing: -.06em; }
-    nav { display: flex; gap: 19px; flex-wrap: wrap; }
-    nav a { color: var(--muted); text-decoration: none; }
-    nav a[aria-current] { color: var(--green); font-weight: 650; }
-    main { padding: 32px 0 46px; }
     h1, h2, p { margin: 0; }
     h1 { font-size: clamp(26px, 5vw, 40px); letter-spacing: -.05em; }
     h2 { font-size: 17px; }
@@ -56,16 +49,16 @@
     .notice { min-height: 28px; padding: 3px 12px 10px; }
     #tasks { padding: 0 16px; list-style: none; margin: 0; }
     #tasks li { padding: 9px 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 10px; }
-    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; gap: 0; } header .frame { gap: 16px; } nav { gap: 12px; } }
-    @media (max-width: 520px) { .frame { width: calc(100% - 24px); } .intro { align-items: start; } .fields { grid-template-columns: 1fr; } }
+    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; gap: 0; } }
+    @media (max-width: 520px) { .intro { align-items: start; } .fields { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
-  <header><div class="frame">
-    <a class="brand" href="/">Twin</a>
-    <nav aria-label="管理入口"><a href="/" aria-current="page">管理首页</a><a href="/tools">Tools 广场</a><a href="/feishu/inbox">飞书录音</a><a href="/docs">API</a></nav>
-  </div></header>
-  <main class="frame">
+  <div class="admin-header"><div class="admin-frame">
+    <a class="admin-brand" href="/">Twin</a>
+    <nav class="admin-nav" aria-label="管理入口"><a href="/" aria-current="page">管理首页</a><a href="/content">内容管理</a><a href="/tools">Tools 广场</a><a href="/mcp">MCP</a><a href="/api">API</a></nav>
+  </div></div>
+  <main class="admin-main admin-frame">
     <div class="intro">
       <div><h1>管理后台</h1><p class="meta" id="gateway-state" role="status">正在读取网关状态…</p></div>
       <button type="button" id="refresh">检测连接</button>

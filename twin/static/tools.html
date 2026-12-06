@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tools 广场 · Twin</title>
+  <link rel="stylesheet" href="/static/admin.css">
   <style>
     :root { color-scheme: light dark; --background: #f6f7f4; --panel: #fff; --ink: #202b28; --muted: #52615c; --line: #d9e1da; --good: #136642; --warn: #9b4c1a; }
     @media (prefers-color-scheme: dark) { :root { --background: #17201d; --panel: #212b27; --ink: #ecf3ee; --muted: #b3c2b7; --line: #45524a; --good: #8cdfb0; --warn: #ffb584; } }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--background); color: var(--ink); font: 15px/1.6 system-ui, sans-serif; }
-    main { width: min(1040px, calc(100% - 36px)); margin: 48px auto; }
     header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     h1 { margin: 0; font-size: clamp(26px, 4vw, 37px); letter-spacing: -.04em; }
     button { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); cursor: pointer; padding: 7px 14px; white-space: nowrap; font: inherit; }
@@ -18,6 +18,7 @@
     table { border-collapse: collapse; width: 100%; text-align: left; }
     th, td { border-bottom: 1px solid var(--line); padding: 13px 16px; vertical-align: top; }
     th { color: var(--muted); font-weight: 550; white-space: nowrap; }
+    th:nth-child(2), td:nth-child(2) { width: 82px; white-space: nowrap; }
     tr:last-child td { border-bottom: 0; }
     small { display: block; color: var(--muted); overflow-wrap: anywhere; }
     .ready { color: var(--good); }
@@ -25,9 +26,13 @@
   </style>
 </head>
 <body>
-  <main>
+  <div class="admin-header"><div class="admin-frame">
+    <a class="admin-brand" href="/">Twin</a>
+    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/content">内容管理</a><a href="/tools" aria-current="page">Tools 广场</a><a href="/mcp">MCP</a><a href="/api">API</a></nav>
+  </div></div>
+  <main class="admin-main admin-frame">
     <header><h1>Tools 广场</h1><button id="refresh" type="button">刷新</button></header>
-    <p><a href="/">管理首页</a> · <a href="/feishu/inbox">查看飞书录音</a></p>
+    <p>这里是 Twin 的内部工具注册表；Twin 对外提供的 MCP、以及 Twin 接入的外部 MCP 服务都在 <a href="/mcp">MCP</a> 页。</p>
     <p id="status" role="status">正在读取工具注册表…</p>
     <div class="table" id="catalog" hidden>
       <table aria-label="Twin 已注册工具">

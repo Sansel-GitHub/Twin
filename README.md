@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-已有管理首页、内置模型网关、任务路由、本地工具注册与异步执行。P0 支持飞书录音收件、后台转写、原消息回传及失败重试。
+已有管理首页、内置模型网关、任务路由、本地工具注册与异步执行。飞书录音、视频链接和图片经本机 MCP 转成文字后，会进入「内容管理」，由本地千问自动分析它在自媒体流量上好在哪。
 
 ## 快速开始
 
@@ -30,7 +30,11 @@ uvicorn twin.main:app --host 127.0.0.1 --port 2345
 - 任务列表：`GET http://127.0.0.1:2345/api/tasks`
 - 模型路由：`GET http://127.0.0.1:2345/api/routes`
 - 事件流（SSE）：`GET http://127.0.0.1:2345/api/events`
-- 飞书录音进度：`GET http://127.0.0.1:2345/feishu/inbox`
+- 内容管理：`GET http://127.0.0.1:2345/content`
+- Tools 广场：`GET http://127.0.0.1:2345/tools`
+- MCP 接入：`GET http://127.0.0.1:2345/mcp`
+- API 目录：`GET http://127.0.0.1:2345/api`（Swagger 调试仍在 `/docs`）
+- 转写任务与失败重试：`GET http://127.0.0.1:2345/feishu/tasks`
 
 ## 飞书机器人
 
@@ -47,6 +51,56 @@ uvicorn twin.main:app --host 127.0.0.1 --port 2345
 | 录音/音频文件 | 转写 + 回传逐字稿 |
 
 服务由 launchd 托管（开机自启、崩溃重启），内存与运维说明见 [运行与运维](docs/ops.md)。
+
+## 内容管理与流量分析
+
+飞书里的录音、视频链接、图片，由 Twin 通过 MCP Client 调 infomcp 变成一份本机文字（逐字稿或 OCR）。
+Twin 把这些文字统一收进 [内容管理](http://127.0.0.1:2345/content)，并用本地千问
+（`TWIN_LOCAL_CHAT_MODEL`，默认 `qwen3-4b-instruct-2507`）逐条分析：
+
+- 来源时间、内容属性（录音 / 视频链接 / 图片 OCR）
+- 预览：点「全文」看完整文字；在任意一行右键可直接打开逐字稿所在文件夹
+- 删除：网页上删一条，会同时删掉逐字稿、分析结果、原文件和相关任务记录
+- 分析结果：评分、一句话结论、钩子、好在哪（引用原文）、目标人群、可延展选题、风险
+
+分析由注册工具 `content.analyze` 完成，只在有新内容时排队，一次跑一条，不并发抢本地模型。
+安装与字段说明见 [内容管理与流量分析](docs/content-analysis.md)。
+
+```bash
+# 首次部署或重装数据目录后，注册分析工具
+python -m twin.tools validate examples/tools/content-analyze
+python -m twin.tools register examples/tools/content-analyze --enable --allow owner_api workflow
+```
+
+不想自动分析时，在 `.env` 里设 `TWIN_CONTENT_ANALYSIS=0`。
+
+## 管理后台
+
+导航固定为「管理首页 / 内容管理 / Tools 广场 / MCP / API」，所有页面共用同一套头部，不再出现点进 Tools 或 API 后导航消失的情况。
+
+- **Tools 广场**：Twin 自己的内部工具注册表，当前保留内容流量分析（`content.analyze`）；转写/OCR 已移到 MCP Client，不再维护重复适配器。
+- **MCP**：同时管理两个方向——Twin 作为 MCP Server 接入 DSH / Claude / Trae，以及 Twin 作为 MCP Client 接入 infomcp 等外部服务。页面可测试连接、发现工具、直接调用。
+- **API**：按标签分组的接口目录，支持筛选；底部有鉴权说明。需要在线调试时再进 FastAPI 自带的 Swagger `/docs`。
+
+所有页面共用 [管理后台前端规范](docs/admin-ui.md)：1240px 内容宽度、20px 左右留白、62px 头部，避免不同标签页边距不一致。
+
+## MCP
+
+Twin 的 MCP 服务是独立 stdio 进程，只调用 Twin 的本机 HTTP API：
+
+```bash
+.venv/bin/python -m twin.mcp_server
+```
+
+暴露 `twin_health`、`content_list`、`content_get`、`content_analyze`、`task_list`、`tools_list` 六个工具。Twin 同时作为 MCP Client 接入了 infomcp，可在 `/mcp` 页测试连接、发现 `process/submit/wait/result/list_jobs/cancel` 并直接调用。
+
+它和 Tools 广场不是二选一：
+
+- Tools 广场只保留 Twin 自己的工具，负责内容分析等内部能力。
+- MCP Server 让外部 Agent 用 Twin。
+- MCP Client 让 Twin 用外部 MCP 服务；转写/OCR 现在就走 infomcp，新增服务不需要改代码。
+
+详细说明、工具读取方式和 DSH bundle 示例见 [Twin 与 MCP](docs/mcp.md)。
 
 ## 网关与迁移到 Mac mini
 
@@ -134,6 +188,9 @@ twin/
 ├── knowledge.py     # Qdrant 四命名空间（me/books/method/benchmark）
 ├── tools/           # 本地工具登记、文件产物与后台执行
 ├── feishu/          # 长连接接收、附件下载与录音回传
+├── content.py       # 内容收拢、自动排队分析、打开文件夹
+├── mcp_server.py    # 对外 MCP stdio 服务（内容/任务/工具）
+├── mcp_client.py    # Twin 作为 MCP Client 连接外部服务
 ├── api/             # HTTP 接口
 └── main.py          # 应用装配
 docs/modules.yaml    # 模块清单（维护员与后台的共同依据）

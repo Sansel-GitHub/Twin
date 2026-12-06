@@ -1,0 +1,63 @@
+/*
+ * Twin 管理后台统一布局。
+ * 所有管理页共用同一内容宽度、左右留白、头部高度和导航样式。
+ * 新页面只需要：<link rel="stylesheet" href="/static/admin.css">，
+ * 头部用 .admin-header > .admin-frame，主内容用 .admin-main.admin-frame。
+ */
+:root {
+  --admin-max: 1240px;
+  --admin-gutter: 20px;
+  --admin-header-height: 62px;
+}
+
+.admin-frame {
+  width: min(var(--admin-max), calc(100% - var(--admin-gutter) * 2));
+  margin-inline: auto;
+}
+
+.admin-header {
+  background: var(--surface, var(--panel, #fff));
+  border-bottom: 1px solid var(--line, #dde4de);
+}
+
+.admin-header .admin-frame {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  min-height: var(--admin-header-height);
+}
+
+.admin-brand {
+  color: var(--ink, #1c2822);
+  font-weight: 760;
+  font-size: 23px;
+  text-decoration: none;
+  letter-spacing: -.06em;
+  white-space: nowrap;
+}
+
+.admin-nav {
+  display: flex;
+  gap: 19px;
+  flex-wrap: wrap;
+}
+
+.admin-nav a {
+  color: var(--muted, #55645b);
+  text-decoration: none;
+}
+
+.admin-nav a[aria-current="page"] {
+  color: var(--green, var(--good, #15704a));
+  font-weight: 650;
+}
+
+.admin-main {
+  padding: 30px 0 46px;
+}
+
+@media (max-width: 760px) {
+  :root { --admin-gutter: 12px; }
+  .admin-header .admin-frame { gap: 14px; }
+  .admin-nav { gap: 12px; }
+}

@@ -143,3 +143,56 @@ class Brief(Base):
     content = Column(Text, nullable=False, default="")
     path = Column(String(500), nullable=False, default="")
     created_at = Column(DateTime, nullable=False, default=_now)
+
+
+class ContentRecord(Base):
+    """一段由本机 MCP 工具处理出来的文字，以及它的流量分析结果。"""
+
+    __tablename__ = "content_records"
+
+    # 记录 ID 使用产出文字的 tool.run 任务 ID，天然去重。
+    id = Column(String(32), primary_key=True)
+    parent_task_id = Column(String(32), nullable=False, default="", index=True)
+    source_type = Column(String(16), nullable=False, default="text", index=True)
+    title = Column(String(500), nullable=False, default="")
+    detail = Column(String(500), nullable=False, default="")
+    source_url = Column(String(1000), nullable=False, default="")
+    text_artifact_id = Column(String(200), nullable=False, default="")
+    text_path = Column(String(1000), nullable=False, default="")
+    preview = Column(Text, nullable=False, default="")
+    char_count = Column(Integer, nullable=False, default=0)
+    duration_seconds = Column(Integer, nullable=False, default=0)
+    source_time = Column(DateTime, nullable=False, default=_now, index=True)
+    # pending | running | succeeded | failed
+    analysis_status = Column(String(16), nullable=False, default="pending", index=True)
+    analysis_json = Column(Text, nullable=False, default="{}")
+    analysis_model = Column(String(120), nullable=False, default="")
+    analysis_error = Column(Text, nullable=True)
+    analysis_attempts = Column(Integer, nullable=False, default=0)
+    analysis_task_id = Column(String(32), nullable=False, default="")
+    created_at = Column(DateTime, nullable=False, default=_now)
+    updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+
+
+class MCPServer(Base):
+    """Twin 作为 MCP Client 连接的外部服务。"""
+
+    __tablename__ = "mcp_servers"
+
+    id = Column(String(32), primary_key=True, default=_uuid)
+    name = Column(String(60), nullable=False, unique=True, index=True)
+    label = Column(String(160), nullable=False, default="")
+    # stdio | http
+    transport = Column(String(16), nullable=False, default="stdio")
+    command = Column(String(500), nullable=False, default="")
+    args_json = Column(Text, nullable=False, default="[]")
+    cwd = Column(String(500), nullable=False, default="")
+    env_json = Column(Text, nullable=False, default="{}")
+    url = Column(String(1000), nullable=False, default="")
+    enabled = Column(Boolean, nullable=False, default=True)
+    # unchecked | ready | error | disabled
+    status = Column(String(16), nullable=False, default="unchecked")
+    last_error = Column(Text, nullable=True)
+    tools_json = Column(Text, nullable=False, default="[]")
+    created_at = Column(DateTime, nullable=False, default=_now)
+    updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)

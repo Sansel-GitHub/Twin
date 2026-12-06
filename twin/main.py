@@ -7,20 +7,25 @@ from fastapi import FastAPI
 from sqlalchemy import select
 
 from twin import __version__, db
+from twin.api import admin as admin_api
+from twin.api import content as content_api
 from twin.api import events as events_api
 from twin.api import feishu, health
 from twin.api import features as features_api
 from twin.api import gateway as gateway_api
+from twin.api import mcp as mcp_api
 from twin.api import routes as routes_api
 from twin.api import tasks as tasks_api
 from twin.api import tools as tools_api
 from twin.config import Settings
+from twin.content import ContentService
 from twin.events import EventBus
 from twin.features import DEFAULT_FEATURES
 from twin.feishu.client import FeishuClient
 from twin.feishu.workflow import RecordingWorkflow
 from twin.gateway import GatewayClient
 from twin.knowledge import KnowledgeStore
+from twin.mcp_client import McpServerService
 from twin.model_gateway import ModelGateway
 from twin.models import ModelRoute
 from twin.tasks import TaskService
@@ -70,7 +75,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             except Exception as exc:  # 向量库故障不阻断服务启动
                 logger.warning("qdrant init failed: %s", exc)
         try:
-            async with app.state.tools.worker(), app.state.recordings.worker():
+            async with app.state.tools.worker(), app.state.recordings.worker(), app.state.content.worker():
                 yield
         finally:
             app.state.knowledge.close()
@@ -84,8 +89,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.bus = bus
     app.state.task_service = TaskService(bus)
     app.state.tools = ToolService(settings.tools_dir, db.SessionLocal, app.state.task_service)
+    app.state.content = ContentService(app.state.tools, settings.data_dir)
+    app.state.mcp_servers = McpServerService(db.SessionLocal)
     app.state.recordings = RecordingWorkflow(settings.data_dir, app.state.tools,
                                              FeishuClient(settings.feishu_app_id, settings.feishu_app_secret))
+    app.state.recordings.mcp = app.state.mcp_servers
     if settings.use_embedded_gateway:
         app.state.model_gateway = ModelGateway(settings, db.SessionLocal)
         app.state.gateway = GatewayClient("http://127.0.0.1", transport=httpx.ASGITransport(app=app))
@@ -107,6 +115,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         events_api.router,
         tools_api.router,
         feishu.router,
+        content_api.router,
+        admin_api.router,
+        mcp_api.router,
     ):
         app.include_router(router)
 

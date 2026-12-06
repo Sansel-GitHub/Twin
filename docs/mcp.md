@@ -1,0 +1,154 @@
+# Twin 与 MCP
+
+Twin 现在同时是 MCP 的**服务端**和**客户端**：
+
+| 方向 | 用途 | 管理入口 |
+|---|---|---|
+| Twin 作为 MCP **Server** | DSH / Claude / Trae 读取 Twin 的内容、任务和工具 | `/mcp` 上半部分 |
+| Twin 作为 MCP **Client / Host** | 把 infomcp 等外部 MCP 接进 Twin，测试并调用其工具 | `/mcp` 的「外部 MCP 服务」 |
+
+两者互不影响；内容管理自动分析链路不变。
+
+## 先搞清楚：Tools 广场是怎么读工具的
+
+Tools 广场不是 MCP。它读的是 Twin 自己的本地工具包。现在广场里只保留 Twin 自己的工具（例如 `content.analyze`）；转写/OCR 已经移出去，由 MCP Client 调 infomcp。
+
+```text
+data/tools/catalog/<tool-id>.json        # 版本、启用状态、允许的调用方
+        ↓
+data/tools/bundles/<tool-id>/<version>/  # tool.json + run.py
+        ↓
+task(type=tool.run)                      # 一次工具任务
+        ↓
+run.py 从 stdin 读 JSON，产物写到 output_dir，Twin 归档成 artifact
+```
+
+工具包适合 Twin 内部需要「文件进、产物出、可重试」的流水线。
+**MCP 是另一条入口**：外部 MCP Server 有自己的进程和工具协议，Twin 通过 MCP Client 连接它，
+发现工具并调用。它不需要改 Twin 的代码，适合可插拔的外部服务。
+
+2026-12 的调整把三份 infomcp 本地适配器（`audio.transcribe` / `media.transcribe_link` / `image.ocr`）从 Tools 广场移除了。
+现在录音、视频链接、图片的转写/OCR 统一走 MCP Client 的 infomcp，不再维护两套入口。
+
+## Twin 作为 MCP Server
+
+独立 stdio 进程，只调用 Twin 的本机 HTTP API；不直接读数据库，也不常驻。
+
+```bash
+.venv/bin/python -m twin.mcp_server
+```
+
+暴露的工具：
+
+| 工具 | 作用 |
+|---|---|
+| `twin_health` | 检查 Twin 是否在线 |
+| `content_list` | 列出内容管理里的文字及分析状态 |
+| `content_get` | 按 ID 读取内容，可选返回全文 |
+| `content_analyze` | 重新排队本地千问分析 |
+| `task_list` | 列出最近任务 |
+| `tools_list` | 列出 Twin 已注册本地工具 |
+
+只读工具为主；`content_analyze` 只写任务队列，不删除内容、不执行任意工具。
+
+### 接入 DSH
+
+新增一个配置型 bundle（和 `infomcp-mcp` 同样的方式）：
+
+```yaml
+- insert:
+    - id: twin-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: twin
+        transport: stdio
+        command: /Users/sanselbot/Desktop/content-twin/.venv/bin/python
+        args: ['-m', 'twin.mcp_server']
+        cwd: /Users/sanselbot/Desktop/content-twin
+        env:
+          TWIN_MCP_BASE_URL: http://127.0.0.1:2345
+        toolCallTimeoutMs: 120000
+        failOnStartupError: true
+```
+
+之后 DSH 会看到 `mcp__twin__*`。`/mcp` 页面有同样的配置和一键复制。
+
+### 通用 mcpServers 配置
+
+```json
+{
+  "mcpServers": {
+    "twin": {
+      "command": "/Users/sanselbot/Desktop/content-twin/.venv/bin/python",
+      "args": ["-m", "twin.mcp_server"],
+      "cwd": "/Users/sanselbot/Desktop/content-twin",
+      "env": {"TWIN_MCP_BASE_URL": "http://127.0.0.1:2345"}
+    }
+  }
+}
+```
+
+## Twin 作为 MCP Client / Host
+
+`/mcp` 页面的「外部 MCP 服务」区域可以：
+
+- 新增/编辑/删除外部 MCP Server（stdio 或 Streamable HTTP）
+- 测试连接，自动发现工具及 `input_schema`
+- 查看工具说明
+- 直接填参数调用，查看结构化结果
+
+当前已接入的 **infomcp** 示例：
+
+| 项 | 值 |
+|---|---|
+| 传输 | stdio |
+| 命令 | `/Users/sanselbot/Desktop/mcp-collection/info-mcp/.venv/bin/python` |
+| 参数 | `["-m", "infomcp.mcp_server"]` |
+| 工作目录 | `/Users/sanselbot/Desktop/mcp-collection/info-mcp` |
+| 环境 | `INFOMCP_LLM_BASE_URL` / `INFOMCP_LLM_MODEL` |
+
+它会发现 `process`、`submit`、`wait`、`result`、`list_jobs`、`cancel` 六个工具。
+Twin 通过 stdio 拉起 infomcp 的 MCP 进程，验证/调用完再关闭；infomcp 的任务库在自己的 `data/` 里，跨调用可继续查。
+
+### 连接配置
+
+| 传输 | 字段 |
+|---|---|
+| stdio | `command`、`args`（JSON 数组）、`cwd`、`env`（JSON 对象） |
+| HTTP | `url`，例如 `http://127.0.0.1:8766/mcp` |
+
+stdio 子进程只继承基础环境变量（PATH/HOME/LANG/TMPDIR 等）加上服务自己的 `env`，不会拿到 Twin 的飞书密钥或其它 `TWIN_*` 环境。
+
+### 数据与安全
+
+- 外部服务配置保存在 SQLite 表 `mcp_servers`。
+- 每次测试/调用都会重新拉起 stdio 进程并 `initialize`，不在 Twin 进程里长期持有连接。
+- 工具调用有超时；超时或断连会把状态标为「连接失败」并保留错误。
+- 只应接入本机信任的 MCP Server；MCP 能读取本机路径。
+
+## 和内容流水线的关系
+
+飞书录音、视频链接、图片的流水线现在直接走 MCP Client：
+
+1. `RecordingWorkflow` 下载源文件或拿到链接；
+2. 通过 MCP Client 调 infomcp 的 `process`；
+3. 把返回的逐字稿/OCR 文字写成 Twin artifact；
+4. 创建一个 `mcp.transcribe` 任务；
+5. `ContentService` 发现这个任务，进入内容管理，再排队 `content.analyze`。
+
+这样：
+
+- Tools 广场只保留 Twin 自己的工具；
+- infomcp 只维护一份，DSH 和 Twin 都通过 MCP 使用它；
+- 内容管理仍然按任务先出现、分析后补上，保持解耦；
+- 想换别的转写 MCP，只需要在 `/mcp` 页接入，并设置 `TWIN_TRANSCRIBE_SERVER`。
+
+## 依赖
+
+```bash
+uv pip install -r requirements.txt
+# 或
+.venv/bin/python -m pip install 'mcp>=2.3,<3'
+```
+
+没装 `mcp` 时 Twin 仍能启动，`/mcp` 页面会提示缺少依赖；MCP Server/Client 功能不可用。

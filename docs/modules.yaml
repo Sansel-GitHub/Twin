@@ -48,15 +48,30 @@ modules:
     config_keys: [TWIN_DATA_DIR, TWIN_TOOLS_TOKEN]
     depends: [db, tasks]
   - id: feishu
-    purpose: 飞书长连接收件、录音下载、转写和按阶段回传
+    purpose: 飞书长连接收件、录音下载、通过 MCP 转写和按阶段回传
     entry: twin/feishu
-    config_keys: [FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID, FEISHU_VERIFICATION_TOKEN]
-    depends: [tools, tasks, db]
+    config_keys: [FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID, FEISHU_VERIFICATION_TOKEN, TWIN_TRANSCRIBE_SERVER]
+    depends: [tools, tasks, db, mcp_client]
+  - id: content
+    purpose: 收拢本机 MCP 文本、自动排队本地千问流量分析、打开逐字稿文件夹
+    entry: twin/content.py
+    config_keys: [TWIN_CONTENT_ANALYSIS, TWIN_LOCAL_MODEL_BASE_URL, TWIN_LOCAL_CHAT_MODEL, TWIN_MODEL_TTL]
+    depends: [tools, models, feishu]
   - id: api
-    purpose: HTTP 接口（健康、任务、路由、事件、飞书、Tools 广场）
+    purpose: HTTP 接口（健康、任务、路由、事件、内容管理、飞书、Tools 广场、API/MCP 页面）
     entry: twin/api
     config_keys: [FEISHU_VERIFICATION_TOKEN]
-    depends: [tasks, gateway, model_gateway, knowledge, tools, feishu]
+    depends: [tasks, gateway, model_gateway, knowledge, tools, feishu, content]
+  - id: mcp_server
+    purpose: 对外 MCP stdio 服务，把内容、任务、工具能力暴露给 DSH 等客户端
+    entry: twin/mcp_server.py
+    config_keys: [TWIN_MCP_BASE_URL, TWIN_TOOLS_TOKEN]
+    depends: [api]
+  - id: mcp_client
+    purpose: Twin 作为 MCP Client 连接外部服务，发现并调用工具
+    entry: twin/mcp_client.py
+    config_keys: []
+    depends: [models, db]
   - id: main
     purpose: 应用装配与启动/关闭生命周期
     entry: twin/main.py

@@ -1,0 +1,56 @@
+def authenticated(client, settings):
+    settings.tools_token = "test-tools-token"
+    client.headers.update({"Authorization": "Bearer test-tools-token"})
+    return client
+
+
+def test_admin_pages_share_navigation_and_style(client, settings):
+    client = authenticated(client, settings)
+    for path in ("/tools", "/feishu/tasks", "/api", "/mcp"):
+        response = client.get(path)
+        assert response.status_code == 200, path
+        text = response.text
+        assert "Twin" in text and "管理入口" in text
+        assert 'href="/static/admin.css"' in text
+        assert 'class="admin-main admin-frame"' in text
+        assert 'href="/content"' in text
+        assert 'href="/mcp"' in text
+        assert 'href="/api"' in text
+    assert "接口目录" in client.get("/api").text
+    mcp_page = client.get("/mcp").text
+    assert "已暴露工具" in mcp_page
+    assert "外部 MCP 服务" in mcp_page
+    assert "Twin 作为 Client / Host" in mcp_page
+
+
+def test_mcp_status_reports_the_stdio_server(client, settings):
+    client = authenticated(client, settings)
+    response = client.get("/api/mcp/status")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["available"] is True
+    assert data["server_name"] == "twin"
+    assert data["transport"] == "stdio"
+    assert data["args"] == ["-m", "twin.mcp_server"]
+    assert data["config"]["mcpServers"]["twin"]["command"] == data["command"]
+    assert {"content_list", "content_get", "content_analyze", "task_list", "tools_list"} <= {
+        tool["name"] for tool in data["tools"]
+    }
+    assert "serverName: twin" in data["dsh_patch"]
+
+
+def test_api_index_exposes_content_detail_route(client, settings):
+    client = authenticated(client, settings)
+    spec = client.get("/openapi.json").json()
+    assert "/api/content/{content_id}" in spec["paths"]
+    assert "/api/mcp/status" in spec["paths"]
+
+
+def test_admin_layout_is_shared_and_has_one_width(client, settings):
+    client = authenticated(client, settings)
+    css = client.get("/static/admin.css")
+    assert css.status_code == 200
+    assert css.headers["content-type"].startswith("text/css")
+    assert "--admin-max: 1240px" in css.text
+    assert "--admin-gutter: 20px" in css.text
+    assert "--admin-header-height: 62px" in css.text

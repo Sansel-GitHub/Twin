@@ -96,3 +96,38 @@ class ArtifactStore:
             path = self.results / task_id / str(attempt)
             if path.is_dir():
                 shutil.rmtree(path)
+
+    def write_text(self, task_id: str, attempt: int, slot: str, text: str,
+                   filename: str = "transcript.txt") -> str:
+        """把 MCP 返回的文字写成 Twin 的普通产物，供内容管理读取。"""
+        if not UPLOAD_ID.fullmatch(task_id) or attempt < 1 or not SLOT.fullmatch(slot):
+            raise ToolError("invalid text artifact target")
+        with tempfile.TemporaryDirectory(dir=self.root) as directory:
+            output = Path(directory) / "output"
+            output.mkdir()
+            (output / filename).write_text(text, encoding="utf-8")
+            return self.publish(task_id, attempt, output, {slot: filename})[slot]
+
+    def remove_task(self, task_id: str) -> bool:
+        """删除一个任务的全部产物目录（所有尝试）。"""
+        if not UPLOAD_ID.fullmatch(task_id):
+            raise ToolError("invalid task id")
+        path = self.results / task_id
+        if not path.exists():
+            return False
+        if path.is_symlink() or not path.resolve().is_relative_to(self.results):
+            raise ToolError("refusing to remove an unsafe artifact path")
+        shutil.rmtree(path)
+        return True
+
+    def remove_upload(self, upload_id: str) -> bool:
+        """删除一次上传的原始文件目录。"""
+        if not UPLOAD_ID.fullmatch(upload_id):
+            raise ToolError("invalid upload id")
+        path = self.uploads / upload_id
+        if not path.exists():
+            return False
+        if path.is_symlink() or not path.resolve().is_relative_to(self.uploads):
+            raise ToolError("refusing to remove an unsafe upload path")
+        shutil.rmtree(path)
+        return True
