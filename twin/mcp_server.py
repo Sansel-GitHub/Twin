@@ -55,8 +55,8 @@ def build():
     def content_list(limit: int = 20, include_creation: bool = False) -> list:
         """列出内容管理里的本机文字（录音、视频链接、图片 OCR）。
 
-        limit 取 1 到 100，默认 20；默认只列未打「我的创作」的内容，
-        include_creation=true 时连同我的创作一起返回。
+        limit 取 1 到 100，默认 20；默认只列未归类内容，
+        include_creation=true 时连同我的创作 / 草稿灵感一起返回。
         """
         data = _request("GET", "/api/content", params={"include_creation": include_creation})
         if not isinstance(data, list):
@@ -85,6 +85,58 @@ def build():
         return _request("POST", f"/api/content/{quote(content_id)}/analyze")
 
     @mcp.tool()
+    def skills_list() -> list:
+        """列出 Twin 已注册的 Skill：判断方法、版本、输入/输出字段和可用状态。"""
+        data = _request("GET", "/api/skills")
+        if not isinstance(data, list):
+            return [data]
+        return data
+
+    @mcp.tool()
+    def skill_run(skill_id: str, text: str, title: str = "", source_url: str = "") -> dict:
+        """用指定 Skill 分析一段文字，返回异步任务；用 skill_result 取结果。
+
+        text 是要分析的正文；title/source_url 可选，会作为来源信息传给 Skill。
+        """
+        inputs = {}
+        if title:
+            inputs["title"] = title
+        if source_url:
+            inputs["source_url"] = source_url
+        return _request("POST", f"/api/skills/{quote(skill_id)}/run",
+                        json={"text": text, "input": inputs})
+
+    @mcp.tool()
+    def skill_result(task_id: str) -> dict:
+        """读取一次 Skill 运行的状态、输出和产物。"""
+        return _request("GET", f"/api/skills/tasks/{quote(task_id)}")
+
+    @mcp.tool()
+    def collections_list() -> list:
+        """列出内容集合（我的创作 / 草稿灵感）及各自的内容数量。"""
+        data = _request("GET", "/api/collections")
+        if not isinstance(data, list):
+            return [data]
+        return data
+
+    @mcp.tool()
+    def collection_items(key: str) -> dict:
+        """读取一个集合里的内容与汇总数据。
+
+        key 来自 collections_list，例如 creation（我的创作）或 draft（草稿灵感）。
+        """
+        return _request("GET", f"/api/collections/{quote(key)}")
+
+    @mcp.tool()
+    def collection_tag(content_id: str, key: str, add: bool = True) -> dict:
+        """把一条内容加入或移出一个集合。
+
+        add=true 加入，add=false 移出；不会删除内容本身。
+        """
+        method = "POST" if add else "DELETE"
+        return _request(method, f"/api/content/{quote(content_id)}/collections/{quote(key)}")
+
+    @mcp.tool()
     def task_list(status: str = "", limit: int = 20) -> list:
         """列出 Twin 最近任务，可按 queued/running/succeeded/failed 过滤。"""
         params = {"limit": max(1, min(limit, 200))}
@@ -105,15 +157,15 @@ def build():
 
     @mcp.tool()
     def creation_list(sort: str = "published") -> dict:
-        """列出「我的创作」区域的内容、平台数据与互动率。
+        """列出「我的创作」集合的内容、平台数据与互动率。
 
         sort 取 published / views / engagement；返回 summary 与 items。
         """
-        return _request("GET", "/api/creation", params={"sort": sort})
+        return _request("GET", "/api/collections/creation", params={"sort": sort})
 
     @mcp.tool()
     def creation_tag(content_id: str, tag: str = "我的创作") -> dict:
-        """给一条内容打标；默认打上「我的创作」，之后会出现在 /creation。"""
+        """给一条内容打「我的创作」「草稿灵感」或其它标签。"""
         return _request("POST", f"/api/content/{quote(content_id)}/tags", json={"tag": tag})
 
     @mcp.tool()

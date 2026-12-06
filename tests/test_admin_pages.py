@@ -6,7 +6,7 @@ def authenticated(client, settings):
 
 def test_admin_pages_share_navigation_and_style(client, settings):
     client = authenticated(client, settings)
-    for path in ("/chat", "/content", "/creation", "/tools", "/feishu/tasks", "/api", "/mcp"):
+    for path in ("/chat", "/content", "/skills", "/tools", "/feishu/tasks", "/api", "/mcp"):
         response = client.get(path)
         assert response.status_code == 200, path
         text = response.text
@@ -15,12 +15,16 @@ def test_admin_pages_share_navigation_and_style(client, settings):
         assert 'class="admin-main admin-frame' in text
         assert 'href="/chat"' in text
         assert 'href="/content"' in text
-        assert 'href="/creation"' in text
+        assert 'href="/skills"' in text
         assert 'href="/mcp"' in text
         assert 'href="/api"' in text
     assert "接口目录" in client.get("/api").text
-    assert "作品与数据" in client.get("/creation").text
+    assert client.get("/creation").status_code == 404
     assert "和 Twin 聊聊" in client.get("/chat").text
+    assert "判断方法" in client.get("/skills").text
+    content_page = client.get("/content").text
+    assert 'id="filter"' in content_page
+    assert "toggleCollection" in content_page
     mcp_page = client.get("/mcp").text
     assert "已暴露工具" in mcp_page
     assert "外部 MCP 服务" in mcp_page
@@ -37,7 +41,9 @@ def test_mcp_status_reports_the_stdio_server(client, settings):
     assert data["transport"] == "stdio"
     assert data["args"] == ["-m", "twin.mcp_server"]
     assert data["config"]["mcpServers"]["twin"]["command"] == data["command"]
-    assert {"content_list", "content_get", "content_analyze", "task_list", "tools_list",
+    assert {"content_list", "content_get", "content_analyze", "skills_list", "skill_run", "skill_result",
+            "collections_list", "collection_items", "collection_tag",
+            "task_list", "tools_list",
             "creation_list", "creation_tag", "creation_metrics"} <= {
         tool["name"] for tool in data["tools"]
     }

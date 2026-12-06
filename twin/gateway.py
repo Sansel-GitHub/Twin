@@ -38,6 +38,7 @@ class GatewayClient:
         messages: List[Dict[str, Any]],
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        timeout: Optional[float] = None,
         **extra: Any
     ) -> Dict[str, Any]:
         body: Dict[str, Any] = {"model": model, "messages": messages}
@@ -46,7 +47,8 @@ class GatewayClient:
         if max_tokens is not None:
             body["max_tokens"] = max_tokens
         body.update(extra)
-        return await self._request("POST", "/v1/chat/completions", json=body)
+        options = {"timeout": timeout} if timeout is not None else {}
+        return await self._request("POST", "/v1/chat/completions", json=body, **options)
 
     async def chat_text(self, model: str, prompt: str, **kwargs: Any) -> str:
         data = await self.chat(

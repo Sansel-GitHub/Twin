@@ -72,7 +72,7 @@ def test_tag_metrics_and_creation_summary(creation_client, settings):
     assert creation["views"] == 1000
     assert creation["engagement_rate"] == 0.065
 
-    listed = client.get("/api/creation").json()
+    listed = client.get("/api/collections/creation").json()
     assert listed["summary"] == {
         "count": 1, "views": 1000, "likes": 50, "favorites": 10,
         "comments": 5, "engagement_rate": 0.065,
@@ -82,7 +82,7 @@ def test_tag_metrics_and_creation_summary(creation_client, settings):
 
     removed = client.delete(f"/api/content/{item['id']}/tags/我的创作")
     assert removed.status_code == 200
-    assert client.get("/api/creation").json()["items"] == []
+    assert client.get("/api/collections/creation").json()["items"] == []
     assert item["id"] in [row["id"] for row in client.get("/api/content").json()]
 
     readded = client.post(f"/api/content/{item['id']}/tags", json={"tag": "我的创作"})
@@ -98,3 +98,54 @@ def test_invalid_tag_and_metric_are_rejected(creation_client):
     assert client.post(f"/api/content/{item['id']}/tags", json={"tag": ""}).status_code == 422
     assert client.put(f"/api/content/{item['id']}/metrics", json={"views": -1}).status_code == 422
     assert client.post("/api/content/" + "0" * 32 + "/tags", json={"tag": "我的创作"}).status_code == 404
+
+
+def test_creation_and_draft_share_one_collection_layer(creation_client):
+    client = creation_client
+    app = client.app
+    publish_content(app, "1" * 32, text="一个还没成稿的想法：讲讲为什么广告买不到信任。")
+    item = wait_for(client, "/api/content", lambda rows: bool(rows))[0]
+
+    configs = client.get("/api/collections").json()
+    assert [entry["key"] for entry in configs] == ["creation", "draft"]
+    assert configs[0]["metrics"] is True
+    assert configs[1]["metrics"] is False
+
+    draft = client.post(f"/api/content/{item['id']}/collections/draft")
+    assert draft.status_code == 200
+    payload = draft.json()
+    assert payload["collections"] == ["draft"]
+    assert payload["creation"]["is_creation"] is False
+    assert "草稿灵感" in payload["creation"]["tags"]
+    assert item["id"] not in [row["id"] for row in client.get("/api/content").json()]
+    assert item["id"] in [row["id"] for row in client.get("/api/content?collection=draft").json()]
+
+    draft_list = client.get("/api/collections/draft").json()
+    assert draft_list["collection"]["key"] == "draft"
+    assert draft_list["summary"] == {"count": 1}
+    assert draft_list["items"][0]["id"] == item["id"]
+
+    both = client.post(f"/api/content/{item['id']}/collections/creation")
+    assert both.status_code == 200
+    assert both.json()["collections"] == ["creation", "draft"]
+    assert item["id"] in [row["id"] for row in client.get("/api/content?collection=creation").json()]
+    assert item["id"] in [row["id"] for row in client.get("/api/content?include_creation=true").json()]
+    assert item["id"] in [row["id"] for row in client.get("/api/collections/creation").json()["items"]]
+
+    removed = client.delete(f"/api/content/{item['id']}/collections/draft")
+    assert removed.status_code == 200
+    assert removed.json()["collections"] == ["creation"]
+
+    back = client.delete(f"/api/content/{item['id']}/collections/creation")
+    assert back.status_code == 200
+    assert back.json()["collections"] == []
+    assert item["id"] in [row["id"] for row in client.get("/api/content").json()]
+
+
+def test_unknown_collection_is_rejected(creation_client):
+    client = creation_client
+    app = client.app
+    publish_content(app, "2" * 32)
+    item = wait_for(client, "/api/content", lambda rows: bool(rows))[0]
+    assert client.get("/api/collections/nope").status_code == 422
+    assert client.post(f"/api/content/{item['id']}/collections/nope").status_code == 422

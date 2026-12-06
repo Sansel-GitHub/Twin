@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-已有管理首页、内置模型网关、任务路由、本地工具注册与异步执行。飞书录音、视频链接和图片经本机 MCP 转成文字后，会进入「内容管理」，由本地千问自动分析它在自媒体流量上好在哪。
+已有管理首页、内置模型网关、任务路由、本地工具注册、Skill 判断层与异步执行。飞书录音、视频链接和图片经本机 MCP 转成文字后，会进入「内容管理」，由本地千问自动分析它在自媒体流量上好在哪。
 
 ## 快速开始
 
@@ -33,7 +33,6 @@ uvicorn twin.main:app --host 127.0.0.1 --port 2345
 - 事件流（SSE）：`GET http://127.0.0.1:2345/api/events`
 - AI 对话：`GET http://127.0.0.1:2345/chat`
 - 内容管理：`GET http://127.0.0.1:2345/content`
-- 我的创作：`GET http://127.0.0.1:2345/creation`
 - Tools 广场：`GET http://127.0.0.1:2345/tools`
 - MCP 接入：`GET http://127.0.0.1:2345/mcp`
 - API 目录：`GET http://127.0.0.1:2345/api`（Swagger 调试仍在 `/docs`）
@@ -65,24 +64,29 @@ Twin 把这些文字统一收进 [内容管理](http://127.0.0.1:2345/content)�
 - 预览：点「全文」看完整文字；在任意一行右键可直接打开逐字稿所在文件夹
 - 删除：网页上删一条，会同时删掉逐字稿、分析结果、原文件和相关任务记录
 - 分析结果：评分、一句话结论、钩子、好在哪（引用原文）、目标人群、可延展选题、风险
+- 归类：同一套集合配置支持「我的创作」和「草稿灵感」；顶部可切换未归类 / 全部 / 两个集合
 
-分析由注册工具 `content.analyze` 完成，只在有新内容时排队，一次跑一条，不并发抢本地模型。
-安装与字段说明见 [内容管理与流量分析](docs/content-analysis.md)。
+分析由第一个 Skill `content.traffic` 完成，只在有新内容时排队，一次跑一条，不并发抢本地模型。
+判断标准、输出契约和模型参数在 `skills/content.traffic/`；换「怎么判断」只改 Markdown，
+不需要改 Python。打开 <http://127.0.0.1:2345/skills> 可以看完整提示词、版本和输出字段。
 
 ```bash
-# 首次部署或重装数据目录后，注册分析工具
-python -m twin.tools validate examples/tools/content-analyze
-python -m twin.tools register examples/tools/content-analyze --enable --allow owner_api workflow
+curl -s localhost:2345/api/skills
+curl -s -X POST localhost:2345/api/skills/content.traffic/run \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"要分析的正文","input":{"title":"可选标题"}}'
 ```
 
 不想自动分析时，在 `.env` 里设 `TWIN_CONTENT_ANALYSIS=0`。
+字段与执行链路见 [内容管理与流量分析](docs/content-analysis.md)。
 
 ## 管理后台
 
-导航固定为「管理首页 / AI 对话 / 内容管理 / 我的创作 / Tools 广场 / MCP / API」，所有页面共用同一套头部，不再出现点进 Tools 或 API 后导航消失的情况。
+导航固定为「管理首页 / AI 对话 / 内容管理 / Skills / Tools 广场 / MCP / API」，所有页面共用同一套头部，不再出现点进 Tools 或 API 后导航消失的情况。
 
-- **我的创作**：把内容打上「我的创作」后进入新区域，补播放/点赞/收藏/评论，做互动率与增长复盘。API/MCP 契约见 [我的创作与增长数据](docs/creation.md)。
-- **Tools 广场**：Twin 自己的内部工具注册表，当前保留内容流量分析（`content.analyze`）；转写/OCR 已移到 MCP Client，不再维护重复适配器。
+- **内容管理**：`我的创作` 和 `草稿灵感` 共用[内容集合](docs/collections.md)，没有独立页面；在 `/content` 打标、按集合筛选。
+- **Skills**：Twin 的判断方法注册表。第一个 Skill 是 `content.traffic`（内容流量拆解）；提示词、输出契约和版本都在 `skills/` 目录。
+- **Tools 广场**：Twin 自己的本地工具注册表；转写/OCR 已移到 MCP Client，不再维护重复适配器。内容分析已经迁到 Skills，不再走工具进程。
 - **MCP**：同时管理两个方向——Twin 作为 MCP Server 接入 DSH / Claude / Trae，以及 Twin 作为 MCP Client 接入 infomcp 等外部服务。页面可测试连接、发现工具、直接调用。
 - **API**：按标签分组的接口目录，支持筛选；底部有鉴权说明。需要在线调试时再进 FastAPI 自带的 Swagger `/docs`。
 
@@ -96,12 +100,12 @@ Twin 的 MCP 服务是独立 stdio 进程，只调用 Twin 的本机 HTTP API：
 .venv/bin/python -m twin.mcp_server
 ```
 
-暴露 `twin_health`、`content_list`、`content_get`、`content_analyze`、`task_list`、`tools_list`、`creation_list`、`creation_tag`、`creation_metrics` 九个工具。Twin 同时作为 MCP Client 接入了 infomcp，可在 `/mcp` 页测试连接、发现 `process/submit/wait/result/list_jobs/cancel` 并直接调用。
+暴露 `twin_health`、`content_list`、`content_get`、`content_analyze`、`skills_list`、`skill_run`、`skill_result`、`collections_list`、`collection_items`、`collection_tag`、`task_list`、`tools_list`、`creation_list`、`creation_tag`、`creation_metrics` 十五个工具。Twin 同时作为 MCP Client 接入了 infomcp，可在 `/mcp` 页测试连接、发现 `process/submit/wait/result/list_jobs/cancel` 并直接调用。
 
 它和 Tools 广场不是二选一：
 
-- Tools 广场只保留 Twin 自己的工具，负责内容分析等内部能力。
-- MCP Server 让外部 Agent 用 Twin。
+- Skills 承载判断方法，Tools 广场承载需要本机进程执行的工具。
+- MCP Server 让外部 Agent 用 Twin，包括列出和运行 Skill。
 - MCP Client 让 Twin 用外部 MCP 服务；转写/OCR 现在就走 infomcp，新增服务不需要改代码。
 
 详细说明、工具读取方式和 DSH bundle 示例见 [Twin 与 MCP](docs/mcp.md)。
@@ -112,15 +116,18 @@ Twin 的 MCP 服务是独立 stdio 进程，只调用 Twin 的本机 HTTP API：
 
 它和飞书对话解耦：飞书继续走任务化的消息处理，网页使用独立的 `conversations` / `chat_messages` 表；但两边共享模型网关、MCP 配置和 `ContentIngestService`。网页里解析出的链接、图片、音视频会生成 `mcp.transcribe` 任务，和飞书内容一样进入内容管理与分析。详见 [Web AI 对话](docs/chat.md)。
 
-## 我的创作
+## 我的创作数据
 
-在内容管理点「☆ 加入我的创作」，这条内容会从内容管理移到 `/creation`。那里可以补：
+「我的创作」是内容集合之一，没有独立页面。在内容管理点「☆ 我的创作」，它会从默认收件箱切到
+「我的创作」筛选；再点一次移出。平台数据仍通过接口回写：
 
 - 发布时间
 - 播放、点赞、收藏、评论
 - 自动计算互动率 =（点赞 + 收藏 + 评论）/ 播放
 
-这一层刻意和内容分析解耦：`/api/creation` 只返回内容资产和指标，未来 Agent/Skill 可以自己决定怎么做增长分析；MCP Server 也暴露了 `creation_list`、`creation_tag`、`creation_metrics`。字段和调用方式见 [我的创作与增长数据](docs/creation.md)。
+这一层刻意和内容分析解耦：`GET /api/collections/creation` 返回内容资产和指标，未来 Agent/Skill
+可以自己决定怎么做增长分析；MCP Server 也暴露了 `creation_list`、`creation_tag`、`creation_metrics`。
+字段和调用方式见 [我的创作数据](docs/creation.md)。
 
 ## 网关与迁移到 Mac Mini
 
@@ -207,17 +214,21 @@ twin/
 ├── model_gateway.py # 内置模型发现、转发与调用记录
 ├── knowledge.py     # Qdrant 四命名空间（me/books/method/benchmark）
 ├── tools/           # 本地工具登记、文件产物与后台执行
+├── skills/          # Skill 注册表、通用执行器与 skill.run 任务队列
 ├── feishu/          # 长连接接收、附件下载与录音回传
+├── collections.py   # 内容集合配置（我的创作 / 草稿灵感）
+├── collection_service.py # 集合成员关系、打标与统一读取
 ├── chat.py          # Web AI 对话（独立会话、流式模型调用）
 ├── chat_media.py    # 对话附件/链接的 MCP 转写与 OCR
 ├── ingest.py         # Feishu/Web 共用的内容入库（mcp.transcribe）
-├── content.py       # 内容收拢、自动排队分析、打开文件夹
-├── mcp_server.py    # 对外 MCP stdio 服务（内容/任务/工具）
+├── content.py       # 内容收拢、排队 content.traffic Skill、打开文件夹
+├── mcp_server.py    # 对外 MCP stdio 服务（内容/任务/工具/Skill）
 ├── mcp_client.py    # Twin 作为 MCP Client 连接外部服务
 ├── api/             # HTTP 接口
 └── main.py          # 应用装配
 docs/modules.yaml    # 模块清单（维护员与后台的共同依据）
 scripts/gateway_check.py
+skills/              # Skill 包（content.traffic/...）
 tests/
 ```
 

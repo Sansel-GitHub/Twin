@@ -16,17 +16,20 @@ from uuid import NAMESPACE_URL, uuid5
 
 from sqlalchemy import select
 
+from twin.collections import COLLECTION_KEYS, keys_for_tags
 from twin.feishu.inbox import IMAGE_TASK, LINK_TASK, RECORDING_TASK
 from twin.models import ContentCreation, ContentRecord, Task
+from twin.skills.registry import SkillError
+from twin.skills.service import SKILL_TASK_TYPE, SkillService
 from twin.tools.artifacts import UPLOAD_ID
 from twin.tools.registry import ToolError
 from twin.tools.service import TOOL_TASK_TYPE, ToolService
 
 logger = logging.getLogger(__name__)
 
-ANALYSIS_TOOL = "content.analyze"
+ANALYSIS_SKILL = "content.traffic"
 MCP_TRANSCRIBE_TASK = "mcp.transcribe"
-ANALYSIS_MAX_CHARS = 6_000
+LEGACY_ANALYSIS_TOOL = "content.analyze"
 
 SOURCE_LABELS = {"recording": "录音", "link": "视频链接", "image": "图片 OCR", "text": "文字"}
 FEISHU_TYPES = (RECORDING_TASK, LINK_TASK, IMAGE_TASK)
@@ -92,7 +95,7 @@ def _duration(value) -> int:
         return 0
 
 
-def describe_creation(row: Optional[ContentCreation]) -> Optional[dict]:
+def describe_profile(row: Optional[ContentCreation]) -> Optional[dict]:
     if row is None:
         return None
     try:
@@ -105,9 +108,11 @@ def describe_creation(row: Optional[ContentCreation]) -> Optional[dict]:
     favorites = max(0, int(row.favorites or 0))
     comments = max(0, int(row.comments or 0))
     interactions = likes + favorites + comments
+    memberships = keys_for_tags(tags)
     return {
         "tags": tags,
-        "is_creation": "我的创作" in tags,
+        "collections": memberships,
+        "is_creation": "creation" in memberships,
         "published_at": row.published_at.isoformat() + "Z" if row.published_at else None,
         "views": views,
         "likes": likes,
@@ -119,9 +124,10 @@ def describe_creation(row: Optional[ContentCreation]) -> Optional[dict]:
 
 
 class ContentService:
-    def __init__(self, tools: ToolService, data_dir: Path):
+    def __init__(self, tools: ToolService, data_dir: Path, skills: SkillService):
         self.tools = tools
         self.sessions = tools.session_factory
+        self.skills = skills
         self.lock_path = data_dir / ".content-analysis.lock"
         self.enabled = os.getenv("TWIN_CONTENT_ANALYSIS", "1").lower() not in ("0", "false", "no")
 
@@ -201,19 +207,25 @@ class ContentService:
         )
 
     # ---- 对外读取 -------------------------------------------------------
-    def items(self, include_creation: bool = False) -> list[dict]:
+    def items(self, include_creation: bool = False, collection: str = "") -> list[dict]:
+        if collection and collection not in COLLECTION_KEYS:
+            raise ContentError("unknown content collection")
         with self.sessions() as session:
             rows = session.scalars(
                 select(ContentRecord).order_by(ContentRecord.source_time.desc(), ContentRecord.id)
             ).all()
-            creations = {row.content_id: describe_creation(row)
-                         for row in session.scalars(select(ContentCreation)).all()}
-            if not include_creation:
+            profiles = {row.content_id: describe_profile(row)
+                        for row in session.scalars(select(ContentCreation)).all()}
+            if collection:
                 rows = [row for row in rows
-                        if not (creations.get(row.id) or {}).get("is_creation")]
-            return [self.serialize(row, creations.get(row.id)) for row in rows]
+                        if collection in (profiles.get(row.id) or {}).get("collections", [])]
+            elif not include_creation:
+                # 内容管理的默认收件箱：已经归入某个集合的内容不再混在这里。
+                rows = [row for row in rows
+                        if not (profiles.get(row.id) or {}).get("collections")]
+            return [self.serialize(row, profiles.get(row.id)) for row in rows]
 
-    def serialize(self, row: ContentRecord, creation: Optional[dict] = None) -> dict:
+    def serialize(self, row: ContentRecord, profile: Optional[dict] = None) -> dict:
         analysis = _loads(row.analysis_json)
         folder = str(Path(row.text_path).parent)
         try:
@@ -233,11 +245,14 @@ class ContentService:
             "duration_seconds": row.duration_seconds,
             "text_artifact_id": row.text_artifact_id,
             "folder": folder,
-            "creation": creation,
+            "collections": (profile or {}).get("collections", []),
+            "creation": profile,
             "analysis": {
                 "status": row.analysis_status,
                 "error": row.analysis_error,
                 "attempts": row.analysis_attempts,
+                "skill": row.analysis_skill,
+                "skill_version": row.analysis_skill_version,
                 "model": row.analysis_model,
                 "result": analysis if row.analysis_status == "succeeded" else None,
             },
@@ -252,7 +267,7 @@ class ContentService:
     def get_item(self, content_id: str) -> dict:
         with self.sessions() as session:
             row = self.get(session, content_id)
-            return self.serialize(row, describe_creation(session.get(ContentCreation, content_id)))
+            return self.serialize(row, describe_profile(session.get(ContentCreation, content_id)))
 
     def path_for(self, row: ContentRecord) -> Path:
         try:
@@ -294,8 +309,10 @@ class ContentService:
             row.analysis_attempts += 1
             row.analysis_error = None
             row.analysis_task_id = ""
+            row.analysis_skill = ""
+            row.analysis_skill_version = ""
             session.commit()
-            return self.serialize(row, describe_creation(session.get(ContentCreation, content_id)))
+            return self.serialize(row, describe_profile(session.get(ContentCreation, content_id)))
 
     def delete(self, content_id: str) -> dict:
         """删除内容、分析结果、原文件和相关任务记录。"""
@@ -310,12 +327,15 @@ class ContentService:
                 raise ContentConflict("这条内容的飞书任务还没结束，请稍后再删除")
 
             analysis_tasks = []
-            for task in session.scalars(select(Task).where(Task.type == TOOL_TASK_TYPE)).all():
+            for task in session.scalars(select(Task).where(Task.type == SKILL_TASK_TYPE)).all():
                 payload = _loads(task.input_json)
-                files = _object(payload.get("files"))
-                if (payload.get("tool_id") == ANALYSIS_TOOL
-                        and files.get("text") == row.text_artifact_id):
+                if payload.get("content_id") == row.id:
                     analysis_tasks.append(task)
+            analysis_tasks.extend(self._legacy_analysis_tasks(session, row))
+            if row.analysis_task_id:
+                current = session.get(Task, row.analysis_task_id)
+                if current is not None and current not in analysis_tasks:
+                    analysis_tasks.append(current)
             if row.analysis_status == "running" or any(
                     task.status in active for task in analysis_tasks):
                 raise ContentConflict("这条内容正在分析，请稍后再删除")
@@ -343,6 +363,18 @@ class ContentService:
             session.delete(row)
             session.commit()
             return {"deleted": True, "id": content_id, "files": files, "records": records + 1}
+
+    @staticmethod
+    def _legacy_analysis_tasks(session, row: ContentRecord) -> list[Task]:
+        """历史 content.analyze 工具任务；内容删除时仍需一并清理。"""
+        tasks = []
+        for task in session.scalars(select(Task).where(Task.type == TOOL_TASK_TYPE)).all():
+            payload = _loads(task.input_json)
+            files = _object(payload.get("files"))
+            if (payload.get("tool_id") == LEGACY_ANALYSIS_TOOL
+                    and files.get("text") == row.text_artifact_id):
+                tasks.append(task)
+        return tasks
 
     def _upload_ids(self, source_task: Optional[Task], parent: Optional[Task]) -> set:
         upload_ids = set()
@@ -402,20 +434,24 @@ class ContentService:
             still_running = False
             for row in running:
                 task = session.get(Task, row.analysis_task_id) if row.analysis_task_id else None
-                if task is None:
+                if task is None or task.type != SKILL_TASK_TYPE:
                     row.analysis_status = "pending"
                     row.analysis_task_id = ""
                     row.analysis_error = "分析任务丢失，已重新排队"
                     continue
                 if task.status == "succeeded":
-                    output = _object(_loads(task.output_json).get("output"))
+                    envelope = _loads(task.output_json)
+                    output = _object(envelope.get("output"))
+                    meta = _object(envelope.get("skill"))
+                    row.analysis_skill = str(meta.get("id") or ANALYSIS_SKILL)
+                    row.analysis_skill_version = str(meta.get("version") or "")
                     row.analysis_json = json.dumps(output, ensure_ascii=False)
                     row.analysis_model = str(output.get("model") or "")
                     row.analysis_status = "succeeded"
                     row.analysis_error = None
                 elif task.status in {"failed", "cancelled"}:
                     row.analysis_status = "failed"
-                    row.analysis_error = (task.error or "分析工具执行失败")[:500]
+                    row.analysis_error = (task.error or "分析 Skill 执行失败")[:500]
                 else:
                     still_running = True
             session.commit()
@@ -429,31 +465,34 @@ class ContentService:
             if row is None:
                 return
             try:
-                tool = self.tools.registry.require(ANALYSIS_TOOL, "workflow")
-            except ToolError:
-                row.analysis_error = "分析工具 content.analyze 未启用或未注册，请先在 Tools 广场注册并启用。"
+                skill = self.skills.registry.require(ANALYSIS_SKILL, "workflow")
+            except SkillError as exc:
+                row.analysis_error = f"分析 Skill {ANALYSIS_SKILL} 未就绪：{exc}"[:500]
                 session.commit()
                 return
             child_id = uuid5(
                 NAMESPACE_URL,
-                f"twin:content-analysis:{row.id}:{tool.manifest.version}:{row.analysis_attempts}",
+                f"twin:content-analysis:{row.id}:{skill.manifest.version}:{row.analysis_attempts}",
             ).hex
             child = session.get(Task, child_id)
             if child is None:
                 try:
-                    child = self.tools.submit(
-                        session, ANALYSIS_TOOL,
-                        {"max_chars": ANALYSIS_MAX_CHARS, "title": row.title or "",
+                    child = self.skills.submit(
+                        session, ANALYSIS_SKILL,
+                        {"max_chars": skill.manifest.max_chars, "title": row.title or "",
                          "source_url": row.source_url or ""},
-                        {"text": row.text_artifact_id}, caller="workflow", task_id=child_id,
+                        caller="workflow", artifact_id=row.text_artifact_id,
+                        content_id=row.id, task_id=child_id,
                     )
-                except ToolError as exc:
+                except SkillError as exc:
                     row.analysis_status = "failed"
                     row.analysis_error = f"无法提交分析：{exc}"[:500]
                     session.commit()
                     return
             row.analysis_status = "running"
             row.analysis_task_id = child.id
+            row.analysis_skill = skill.manifest.id
+            row.analysis_skill_version = skill.manifest.version
             row.analysis_error = None
             session.commit()
 

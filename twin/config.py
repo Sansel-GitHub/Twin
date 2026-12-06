@@ -36,6 +36,7 @@ class Settings:
     local_embed_upstream_model: str = "bge-m3"
     deepseek_api_key: str = ""
     cloud_chat_upstream_model: str = "deepseek-flash"
+    skills_dir: Path = ROOT / "skills"
 
     @property
     def use_embedded_gateway(self) -> bool:
@@ -83,8 +84,9 @@ class Settings:
             local_embed_upstream_model=os.getenv("TWIN_LOCAL_EMBED_UPSTREAM_MODEL", "bge-m3"),
             deepseek_api_key=os.getenv("TWIN_DEEPSEEK_API_KEY", ""),
             cloud_chat_upstream_model=os.getenv("TWIN_CLOUD_CHAT_UPSTREAM_MODEL", "deepseek-flash"),
+            skills_dir=Path(os.getenv("TWIN_SKILLS_DIR", str(ROOT / "skills"))).expanduser(),
         )
 
     def ensure_dirs(self) -> None:
-        for path in (self.data_dir, self.qdrant_path, ROOT / "logs", ROOT / "skills"):
+        for path in (self.data_dir, self.qdrant_path, ROOT / "logs", self.skills_dir):
             path.mkdir(parents=True, exist_ok=True)

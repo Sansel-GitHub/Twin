@@ -30,8 +30,11 @@ def content_page():
 
 
 @router.get("/api/content")
-def list_content(request: Request, include_creation: bool = False):
-    return service(request).items(include_creation=include_creation)
+def list_content(request: Request, include_creation: bool = False, collection: str = ""):
+    try:
+        return service(request).items(include_creation=include_creation, collection=collection)
+    except ContentError as exc:
+        raise http_error(exc) from exc
 
 
 @router.get("/api/content/{content_id}")

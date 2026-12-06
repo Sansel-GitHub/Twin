@@ -5,7 +5,7 @@ modules:
   - id: config
     purpose: 环境配置与目录布局
     entry: twin/config.py
-    config_keys: [TWIN_DATA_DIR, TWIN_DB_URL, TWIN_QDRANT_PATH, TWIN_GATEWAY_BASE_URL, TWIN_GATEWAY_API_KEY, TWIN_LOCAL_CHAT_MODEL, TWIN_LOCAL_EMBED_MODEL, TWIN_CLOUD_CHAT_MODEL, FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID, FEISHU_VERIFICATION_TOKEN]
+    config_keys: [TWIN_DATA_DIR, TWIN_SKILLS_DIR, TWIN_DB_URL, TWIN_QDRANT_PATH, TWIN_GATEWAY_BASE_URL, TWIN_GATEWAY_API_KEY, TWIN_LOCAL_CHAT_MODEL, TWIN_LOCAL_EMBED_MODEL, TWIN_CLOUD_CHAT_MODEL, FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID, FEISHU_VERIFICATION_TOKEN]
     depends: []
   - id: db
     purpose: SQLite 引擎与建表
@@ -47,6 +47,11 @@ modules:
     entry: twin/tools
     config_keys: [TWIN_DATA_DIR, TWIN_TOOLS_TOKEN]
     depends: [db, tasks]
+  - id: skills
+    purpose: Skill 注册表、通用提示词执行器与 skill.run 任务队列；判断方法和模型调用分离
+    entry: twin/skills
+    config_keys: [TWIN_SKILLS_DIR, TWIN_LOCAL_CHAT_MODEL]
+    depends: [db, tasks, gateway, model_gateway]
   - id: ingest
     purpose: 共享内容入库：Feishu 和 Web 对话都通过它把 MCP 文字变成 mcp.transcribe 内容任务
     entry: twin/ingest.py
@@ -62,23 +67,33 @@ modules:
     entry: twin/chat.py
     config_keys: [TWIN_LOCAL_CHAT_MODEL, TWIN_LOCAL_MODEL_BASE_URL]
     depends: [models, db, gateway, model_gateway, ingest]
+  - id: collections
+    purpose: 内容集合配置（我的创作 / 草稿灵感），只描述 key、标签和是否有平台数据
+    entry: twin/collections.py
+    config_keys: []
+    depends: []
+  - id: collection_service
+    purpose: 集合成员关系、打标、移出与统一读取；我的创作和草稿灵感共用
+    entry: twin/collection_service.py
+    config_keys: []
+    depends: [content, collections, models]
   - id: content
-    purpose: 收拢本机 MCP 文本、自动排队本地千问流量分析、打开逐字稿文件夹
+    purpose: 收拢本机 MCP 文本、自动排队 content.traffic Skill、按集合筛选和打标
     entry: twin/content.py
-    config_keys: [TWIN_CONTENT_ANALYSIS, TWIN_LOCAL_MODEL_BASE_URL, TWIN_LOCAL_CHAT_MODEL, TWIN_MODEL_TTL]
-    depends: [tools, models, feishu]
+    config_keys: [TWIN_CONTENT_ANALYSIS]
+    depends: [tools, models, feishu, skills, collections]
   - id: api
-    purpose: HTTP 接口（健康、任务、路由、事件、内容管理、飞书、Tools 广场、API/MCP 页面）
+    purpose: HTTP 接口（健康、任务、路由、事件、内容管理、Skills、飞书、Tools 广场、API/MCP 页面）
     entry: twin/api
     config_keys: [FEISHU_VERIFICATION_TOKEN]
-    depends: [tasks, gateway, model_gateway, knowledge, tools, feishu, content]
+    depends: [tasks, gateway, model_gateway, knowledge, tools, feishu, content, collections, collection_service, skills]
   - id: creation
-    purpose: 我的创作标签、平台指标与未来 Agent 的读写接口
+    purpose: 我的创作数据（平台指标）与未来 Agent 的读写接口；成员关系复用 collections
     entry: twin/creation.py
     config_keys: []
-    depends: [content, models, db]
+    depends: [content, collection_service, models, db]
   - id: mcp_server
-    purpose: 对外 MCP stdio 服务，把内容、任务、工具能力暴露给 DSH 等客户端
+    purpose: 对外 MCP stdio 服务，把内容、任务、工具和 Skill 能力暴露给 DSH 等客户端
     entry: twin/mcp_server.py
     config_keys: [TWIN_MCP_BASE_URL, TWIN_TOOLS_TOKEN]
     depends: [api]

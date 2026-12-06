@@ -1,9 +1,7 @@
 from datetime import datetime
-from pathlib import Path
-from typing import List, Literal, Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from twin.api.tools import require_owner
@@ -35,22 +33,9 @@ def service(request: Request):
 def http_error(exc: Exception) -> HTTPException:
     if isinstance(exc, ContentNotFound):
         return HTTPException(status_code=404, detail="content not found")
-    if isinstance(exc, ContentError):
-        return HTTPException(status_code=422, detail=str(exc))
-    if isinstance(exc, ValueError):
+    if isinstance(exc, (ContentError, ValueError)):
         return HTTPException(status_code=422, detail=str(exc))
     return HTTPException(status_code=500, detail="creation operation failed")
-
-
-@router.get("/creation", include_in_schema=False)
-def creation_page():
-    return FileResponse(Path(__file__).resolve().parents[1] / "static" / "creation.html",
-                        media_type="text/html")
-
-
-@router.get("/api/creation")
-def list_creation(request: Request, sort: Literal["published", "views", "engagement"] = "published"):
-    return service(request).list(sort)
 
 
 @router.put("/api/content/{content_id}/tags")

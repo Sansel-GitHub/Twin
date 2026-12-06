@@ -167,6 +167,8 @@ class ContentRecord(Base):
     analysis_status = Column(String(16), nullable=False, default="pending", index=True)
     analysis_json = Column(Text, nullable=False, default="{}")
     analysis_model = Column(String(120), nullable=False, default="")
+    analysis_skill = Column(String(90), nullable=False, default="")
+    analysis_skill_version = Column(String(40), nullable=False, default="")
     analysis_error = Column(Text, nullable=True)
     analysis_attempts = Column(Integer, nullable=False, default=0)
     analysis_task_id = Column(String(32), nullable=False, default="")
@@ -199,7 +201,7 @@ class MCPServer(Base):
 
 
 class ContentCreation(Base):
-    """内容进入「我的创作」后的标签与平台数据。"""
+    """内容归类（我的创作 / 草稿灵感等）与我的创作平台数据。"""
 
     __tablename__ = "content_creations"
 

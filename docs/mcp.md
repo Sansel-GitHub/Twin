@@ -4,14 +4,15 @@ Twin 现在同时是 MCP 的**服务端**和**客户端**：
 
 | 方向 | 用途 | 管理入口 |
 |---|---|---|
-| Twin 作为 MCP **Server** | DSH / Claude / Trae 读取 Twin 的内容、任务和工具 | `/mcp` 上半部分 |
+| Twin 作为 MCP **Server** | DSH / Claude / Trae 读取 Twin 的内容、任务、工具和 Skill | `/mcp` 上半部分 |
 | Twin 作为 MCP **Client / Host** | 把 infomcp 等外部 MCP 接进 Twin，测试并调用其工具 | `/mcp` 的「外部 MCP 服务」 |
 
 两者互不影响；内容管理自动分析链路不变。
 
 ## 先搞清楚：Tools 广场是怎么读工具的
 
-Tools 广场不是 MCP。它读的是 Twin 自己的本地工具包。现在广场里只保留 Twin 自己的工具（例如 `content.analyze`）；转写/OCR 已经移出去，由 MCP Client 调 infomcp。
+Tools 广场不是 MCP。它读的是 Twin 自己的本地工具包。转写/OCR 已经移出去，由 MCP Client 调 infomcp。
+内容流量分析已经迁到 Skill 层（见 `/skills` 与 [内容管理与流量分析](content-analysis.md)），不再走 Tools 广场。
 
 ```text
 data/tools/catalog/<tool-id>.json        # 版本、启用状态、允许的调用方
@@ -43,16 +44,23 @@ run.py 从 stdin 读 JSON，产物写到 output_dir，Twin 归档成 artifact
 | 工具 | 作用 |
 |---|---|
 | `twin_health` | 检查 Twin 是否在线 |
-| `content_list` | 列出内容管理里的文字及分析状态；默认不含「我的创作」 |
+| `content_list` | 列出内容管理里的文字及分析状态；默认不含已归类内容 |
 | `content_get` | 按 ID 读取内容，可选返回全文 |
-| `content_analyze` | 重新排队本地千问分析 |
+| `content_analyze` | 重新排队内容分析（底层走 `content.traffic` Skill） |
+| `skills_list` | 列出已注册 Skill、版本、输入/输出字段和提示词摘要 |
+| `skill_run` | 用指定 Skill 分析一段文字，返回异步任务 |
+| `skill_result` | 读取一次 Skill 运行的状态、输出与产物 |
+| `collections_list` | 列出我的创作 / 草稿灵感及数量 |
+| `collection_items` | 读取一个集合的内容与汇总 |
+| `collection_tag` | 把内容加入或移出一个集合 |
 | `task_list` | 列出最近任务 |
 | `tools_list` | 列出 Twin 已注册本地工具 |
-| `creation_list` | 读「我的创作」列表、平台指标与互动率 |
-| `creation_tag` | 给内容打「我的创作」或其它标签 |
+| `creation_list` | 读「我的创作」集合、平台指标与互动率 |
+| `creation_tag` | 给内容打「我的创作」「草稿灵感」或其它标签 |
 | `creation_metrics` | 回写播放、点赞、收藏、评论、发布时间 |
 
-只读工具为主；`content_analyze`、`creation_tag` 和 `creation_metrics` 会写任务/内容数据，但不会删除内容、执行任意工具。
+只读工具为主；`content_analyze`、`skill_run`、`collection_tag`、`creation_tag` 和 `creation_metrics` 会写任务/内容数据，但不会删除内容、执行任意工具。
+`skill_run` 只运行 `skills/` 下已登记的 Skill，不接受任意提示词或代码。
 
 ### 接入 DSH
 
@@ -137,11 +145,11 @@ stdio 子进程只继承基础环境变量（PATH/HOME/LANG/TMPDIR 等）加上�
 2. 通过 MCP Client 调 infomcp 的 `process`；
 3. 把返回的逐字稿/OCR 文字写成 Twin artifact；
 4. 创建一个 `mcp.transcribe` 任务；
-5. `ContentService` 发现这个任务，进入内容管理，再排队 `content.analyze`。
+5. `ContentService` 发现这个任务，进入内容管理，再排队 `content.traffic` Skill。
 
 这样：
 
-- Tools 广场只保留 Twin 自己的工具；
+- Skills 负责判断方法，Tools 广场只保留需要本机进程执行的工具；
 - infomcp 只维护一份，DSH 和 Twin 都通过 MCP 使用它；
 - 内容管理仍然按任务先出现、分析后补上，保持解耦；
 - 想换别的转写 MCP，只需要在 `/mcp` 页接入，并设置 `TWIN_TRANSCRIBE_SERVER`。

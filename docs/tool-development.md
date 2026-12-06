@@ -1,6 +1,6 @@
 # Twin 工具开发与注册规范 v1
 
-> 注意：本文是 Twin 本地工具包规范与示例。2026-12 起，infomcp 的三份本地适配器已从 Tools 广场移除，转写/OCR 改走 MCP Client；当前 Tools 广场只保留 Twin 自己的工具（如 `content.analyze`）。
+> 注意：本文是 Twin 本地工具包规范与示例。2026-12 起，infomcp 的三份本地适配器已从 Tools 广场移除，转写/OCR 改走 MCP Client；内容流量分析已迁到 Skill 层（`skills/content.traffic/`）。需要本机进程执行、文件进出的能力才做成本地工具。
 
 工具包是一个独立目录，至少有 `tool.json` 和一个 Python 入口。入口可以包装 Whisper、FFmpeg 或自行实现处理逻辑。Twin 负责目录、授权、接收文件、执行任务和保管结果。工具只负责一次明确的输入与输出。
 

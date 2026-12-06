@@ -23,7 +23,7 @@
       <a href="/">管理首页</a>
       <a href="/chat">AI 对话</a>
       <a href="/content">内容管理</a>
-      <a href="/creation">我的创作</a>
+      <a href="/skills">Skills</a>
       <a href="/tools">Tools 广场</a>
       <a href="/mcp">MCP</a>
       <a href="/api">API</a>
@@ -40,7 +40,7 @@
 
 固定为：
 
-`管理首页 / AI 对话 / 内容管理 / 我的创作 / Tools 广场 / MCP / API`
+`管理首页 / AI 对话 / 内容管理 / Skills / Tools 广场 / MCP / API`
 
 当前页用 `aria-current="page"`，样式由 `admin.css` 统一处理。
 

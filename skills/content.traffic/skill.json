@@ -1,26 +1,34 @@
 {
   "schema_version": 1,
-  "id": "content.analyze",
-  "version": "1.1.2",
-  "name": "内容流量分析（本地千问）",
-  "description": "把本机 MCP 转写或 OCR 出来的文字交给本地千问，从自媒体流量角度指出它好在哪、钩子是什么、能延展成哪些选题。",
-  "entrypoint": "run.py",
+  "id": "content.traffic",
+  "version": "1.0.0",
+  "name": "内容流量拆解",
+  "description": "判断一条内容为什么值得学、值得讲：钩子、情绪、信息密度、人设、传播结构和转化潜力。输出评分、强项、目标人群、可延展选题和风险。",
+  "system_prompt": "prompt.md",
+  "user_prompt": "request.md",
+  "model": "",
+  "temperature": 0.3,
+  "max_tokens": 2600,
+  "max_chars": 6000,
   "timeout_seconds": 600,
-  "network": true,
-  "file_inputs": [
-    "text"
+  "enabled": true,
+  "allowed_callers": [
+    "owner_api",
+    "workflow"
   ],
   "input_schema": {
     "type": "object",
     "properties": {
       "focus": {
         "type": "string",
-        "maxLength": 200
+        "maxLength": 200,
+        "default": "自媒体流量（抖音、视频号、小红书、B站）"
       },
       "max_chars": {
         "type": "integer",
         "minimum": 1000,
-        "maximum": 30000
+        "maximum": 30000,
+        "default": 6000
       },
       "title": {
         "type": "string",

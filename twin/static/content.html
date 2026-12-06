@@ -11,7 +11,8 @@
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 system-ui, -apple-system, "PingFang SC", sans-serif; }
     a { color: var(--green); }
-    button { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 6px 11px; font: inherit; cursor: pointer; white-space: nowrap; }
+    button, select { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 6px 11px; font: inherit; }
+    button { cursor: pointer; white-space: nowrap; }
     button:hover { border-color: var(--green); }
     button:disabled { cursor: default; opacity: .5; }
     h1, h2, p { margin: 0; }
@@ -38,12 +39,12 @@
     .badge.recording { color: #8a4b12; border-color: #e8cba8; background: #fdf4e7; }
     .badge.link { color: #145c43; border-color: #bcdfcd; background: #edf8f1; }
     .badge.image { color: #45508a; border-color: #c9cdea; background: #f0f2fd; }
-    .badge.creation { color: var(--green); border-color: #bcdfcd; background: var(--soft); }
+    .badge.creation, .badge.collection { color: var(--green); border-color: #bcdfcd; background: var(--soft); }
     @media (prefers-color-scheme: dark) {
       .badge.recording { color: #ffd6a8; border-color: #6b4b2a; background: #3a2c1d; }
       .badge.link { color: #a9edc7; border-color: #2f5c45; background: #223b2e; }
       .badge.image { color: #c9cdf6; border-color: #434a78; background: #2a2e45; }
-    .badge.creation { color: #a9edc7; border-color: #2f5c45; background: #223b2e; }
+    .badge.creation, .badge.collection { color: #a9edc7; border-color: #2f5c45; background: #223b2e; }
     }
     .content-title { font-weight: 650; overflow-wrap: anywhere; margin-bottom: 6px; }
     .snippet { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -95,7 +96,7 @@
 <body>
   <div class="admin-header"><div class="admin-frame">
     <a class="admin-brand" href="/">Twin</a>
-    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/chat">AI 对话</a><a href="/content" aria-current="page">内容管理</a><a href="/creation">我的创作</a><a href="/tools">Tools 广场</a><a href="/mcp">MCP</a><a href="/api">API</a></nav>
+    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/chat">AI 对话</a><a href="/content" aria-current="page">内容管理</a><a href="/skills">Skills</a><a href="/tools">Tools 广场</a><a href="/mcp">MCP</a><a href="/api">API</a></nav>
   </div></div>
   <main class="admin-main admin-frame">
     <div class="intro">
@@ -104,6 +105,10 @@
         <p class="meta" id="summary" role="status">正在读取本机内容…</p>
       </div>
       <div class="toolbar">
+        <select id="filter" aria-label="内容分类">
+          <option value="">未归类</option>
+          <option value="all">全部</option>
+        </select>
         <button type="button" id="refresh">刷新</button>
       </div>
     </div>
@@ -114,9 +119,9 @@
           <tbody id="rows"></tbody>
         </table>
       </div>
-      <p class="empty" id="empty" hidden>还没有可管理的内容。<br>在飞书发一段录音、视频链接或图片，Twin 处理完会自动出现在这里。</p>
+      <p class="empty" id="empty" hidden>这个分类下还没有内容。<br>在飞书发一段录音、视频链接或图片，Twin 处理完会自动出现在这里。</p>
     </section>
-    <p class="hint">提示：在任意一行上点右键，可以直接打开逐字稿所在文件夹；点「全文」查看完整转写。</p>
+    <p class="hint">提示：点「☆ 我的创作」或「☆ 草稿灵感」归类；在任意一行上点右键，可以直接打开逐字稿所在文件夹；点「全文」查看完整转写。</p>
   </main>
 
   <div class="menu" id="menu" role="menu" hidden>
@@ -135,6 +140,7 @@
   <div class="toast" id="toast" hidden role="status"></div>
 
   <script>
+    "use strict";
     const $ = id => document.getElementById(id);
     const rows = $('rows');
     const tableWrap = $('table-wrap');
@@ -148,6 +154,8 @@
     const sourceNames = {recording: '录音', link: '视频链接', image: '图片 OCR', text: '文字'};
     const statusNames = {pending: '等待分析', running: '分析中', succeeded: '已完成', failed: '分析失败'};
     let snapshot = '';
+    const collections = [];
+    let collectionsError = '';
     let refreshing = false;
     let menuItem = null;
     let toastTimer = null;
@@ -174,6 +182,14 @@
         throw new Error(detail);
       }
       return response;
+    }
+
+    async function requestJSON(path, options = {}) {
+      return (await request(path, options)).json();
+    }
+
+    async function requestText(path, options = {}) {
+      return (await request(path, options)).text();
     }
 
     const formatTime = value => {
@@ -218,7 +234,8 @@
         }
 
         const foot = node('div', 'analysis-foot');
-        foot.append(node('span', 'meta', [analysis.model, `${item.char_count} 字`].filter(Boolean).join(' · ')));
+        const skill = [analysis.skill, analysis.skill_version && `v${analysis.skill_version}`].filter(Boolean).join(' ');
+        foot.append(node('span', 'meta', [skill, analysis.model, `${item.char_count} 字`].filter(Boolean).join(' · ')));
         const open = node('button', '', '完整分析');
         open.type = 'button';
         open.addEventListener('click', () => showAnalysis(item));
@@ -231,7 +248,7 @@
       const pending = analysis.status === 'pending';
       const state = node('div', `state ${analysis.status === 'failed' ? 'failed' : ''}`);
       if (running || pending) state.append(node('span', 'spinner'));
-      state.append(node('span', '', running ? '本地千问正在分析…' : pending ? '排队等待分析' : '分析失败'));
+      state.append(node('span', '', running ? 'Skill 正在分析…' : pending ? '排队等待分析' : '分析失败'));
       cell.append(state);
       if (analysis.error) cell.append(node('p', 'state-note', analysis.error));
       if (!running) {
@@ -273,9 +290,11 @@
 
       const preview = node('td');
       const title = node('div', 'content-title', item.title || '未命名内容');
-      if (item.creation && item.creation.is_creation) {
+      for (const key of item.collections || []) {
+        const collection = collections.find(entry => entry.key === key);
+        if (!collection) continue;
         title.append(' ');
-        title.append(node('span', 'badge creation', '我的创作'));
+        title.append(node('span', 'badge collection', collection.label));
       }
       preview.append(title);
       preview.append(node('p', 'snippet', item.preview || '（没有可预览的文字）'));
@@ -285,16 +304,21 @@
       const open = node('button', 'link-btn', '全文');
       open.type = 'button';
       open.addEventListener('click', () => showText(item));
-      const tagged = item.creation && item.creation.is_creation;
-      const tag = node('button', 'link-btn', tagged ? '★ 我的创作' : '☆ 加入我的创作');
-      tag.type = 'button';
-      tag.title = tagged ? '从我的创作移出' : '加入我的创作';
-      tag.addEventListener('click', () => toggleCreation(item));
+      actions.append(open);
+      const memberships = new Set(item.collections || []);
+      for (const collection of collections) {
+        const active = memberships.has(collection.key);
+        const tag = node('button', 'link-btn', `${active ? '★' : '☆'} ${collection.label}`);
+        tag.type = 'button';
+        tag.title = active ? `从${collection.label}移出` : `加入${collection.label}`;
+        tag.addEventListener('click', () => toggleCollection(item, collection));
+        actions.append(tag);
+      }
       const remove = node('button', 'link-btn danger', '删除');
       remove.type = 'button';
       remove.disabled = item.analysis.status === 'running';
       remove.addEventListener('click', () => deleteContent(item));
-      actions.append(open, tag, remove);
+      actions.append(remove);
       foot.append(actions);
       preview.append(foot);
       row.append(preview);
@@ -309,9 +333,12 @@
       if (refreshing) return;
       refreshing = true;
       try {
-        const response = await request('/api/content');
-        const items = await response.json();
-        const next = JSON.stringify(items);
+        const filter = $('filter').value;
+        const query = filter === 'all'
+          ? '?include_creation=true'
+          : filter ? `?collection=${encodeURIComponent(filter)}` : '';
+        const items = await requestJSON(`/api/content${query}`);
+        const next = JSON.stringify({items, collections});
         if (next !== snapshot) {
           rows.replaceChildren(...items.map(renderRow));
           snapshot = next;
@@ -321,9 +348,12 @@
         const done = items.filter(item => item.analysis.status === 'succeeded').length;
         const busy = items.filter(item => ['pending', 'running'].includes(item.analysis.status)).length;
         const failed = items.filter(item => item.analysis.status === 'failed').length;
-        const message = items.length
-          ? `共 ${items.length} 条 · 分析完成 ${done}${busy ? ` · 进行中 ${busy}` : ''}${failed ? ` · 失败 ${failed}` : ''}`
-          : '还没有可管理的内容。';
+        const filterLabel = filter === 'all' ? '全部'
+          : filter ? (collections.find(entry => entry.key === filter)?.label || filter) : '未归类';
+        const warning = collectionsError ? ` · 分类加载失败：${collectionsError}` : '';
+        const message = (items.length
+          ? `${filterLabel} · 共 ${items.length} 条 · 分析完成 ${done}${busy ? ` · 进行中 ${busy}` : ''}${failed ? ` · 失败 ${failed}` : ''}`
+          : `${filterLabel} · 还没有内容。`) + warning;
         if (summary.textContent !== message) summary.textContent = message;
       } catch (error) {
         summary.textContent = `暂时无法读取内容：${error.message}`;
@@ -353,7 +383,7 @@
 
     async function reveal(item, folder) {
       try {
-        await request(`/api/content/${encodeURIComponent(item.id)}/reveal?folder=${folder}`, {method: 'POST'});
+        await requestJSON(`/api/content/${encodeURIComponent(item.id)}/reveal?folder=${folder}`, {method: 'POST'});
         notify(folder ? '已在 Finder 中打开文件夹' : '已在 Finder 中定位文件');
       } catch (error) {
         notify(`打开失败：${error.message}`);
@@ -363,7 +393,7 @@
     async function reanalyze(item, control) {
       if (control) control.disabled = true;
       try {
-        await request(`/api/content/${encodeURIComponent(item.id)}/analyze`, {method: 'POST'});
+        await requestJSON(`/api/content/${encodeURIComponent(item.id)}/analyze`, {method: 'POST'});
         notify('已重新排队分析');
         await refresh();
       } catch (error) {
@@ -373,30 +403,40 @@
       }
     }
 
-    async function toggleCreation(item) {
-      const tagged = item.creation && item.creation.is_creation;
+    async function toggleCollection(item, collection) {
+      const active = (item.collections || []).includes(collection.key);
       try {
-        if (tagged) {
-          await request(`/api/content/${encodeURIComponent(item.id)}/tags/${encodeURIComponent('我的创作')}`, {method: 'DELETE'});
-        } else {
-          await request(`/api/content/${encodeURIComponent(item.id)}/tags`, {
-            method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({tag: '我的创作'})
-          });
-        }
-        notify(tagged ? '已移出我的创作' : '已加入我的创作');
+        await requestJSON(`/api/content/${encodeURIComponent(item.id)}/collections/${encodeURIComponent(collection.key)}`,
+          {method: active ? 'DELETE' : 'POST'});
+        notify(active ? `已移出${collection.label}` : `已加入${collection.label}`);
         await refresh();
       } catch (error) {
-        notify(`${tagged ? '移出' : '加入'}失败：${error.message}`);
+        notify(`${active ? '移出' : '加入'}${collection.label}失败：${error.message}`);
       }
+    }
+
+    async function loadCollections() {
+      const data = await requestJSON('/api/collections');
+      collections.splice(0, collections.length, ...(Array.isArray(data) ? data : []));
+      collectionsError = '';
+      const filter = $('filter');
+      const current = filter.value;
+      filter.querySelectorAll('option[data-collection]').forEach(option => option.remove());
+      for (const collection of collections) {
+        const option = document.createElement('option');
+        option.value = collection.key;
+        option.textContent = collection.label;
+        option.dataset.collection = '1';
+        filter.append(option);
+      }
+      filter.value = current;
     }
 
     async function deleteContent(item) {
       const name = item.title || '这条内容';
       if (!confirm(`删除「${name}」？\n\n会同时删除逐字稿、分析结果和原录音/图片文件，并清除任务记录。此操作无法恢复。`)) return;
       try {
-        const response = await request(`/api/content/${encodeURIComponent(item.id)}`, {method: 'DELETE'});
-        const result = await response.json();
+        const result = await requestJSON(`/api/content/${encodeURIComponent(item.id)}`, {method: 'DELETE'});
         notify(`已删除 ${result.records} 条记录，移除 ${result.files.length} 个文件目录`);
         if (dialog.open) dialog.close();
         await refresh();
@@ -416,8 +456,7 @@
       const loading = node('p', 'meta', '正在读取…');
       dialogBody.append(loading);
       try {
-        const response = await request(`/api/content/${encodeURIComponent(item.id)}/text`);
-        const text = await response.text();
+        const text = await requestText(`/api/content/${encodeURIComponent(item.id)}/text`);
         loading.remove();
         const pre = node('pre', 'fulltext', text || '（空）');
         dialogBody.append(pre);
@@ -482,7 +521,10 @@
         result.risks.forEach(risk => list.append(node('li', '', risk)));
         section(wrap, '风险', list);
       }
-      const footer = node('p', 'meta', [item.analysis.model, `${item.char_count} 字`, formatTime(item.source_time)].filter(Boolean).join(' · '));
+      const footer = node('p', 'meta', [
+        [item.analysis.skill, item.analysis.skill_version && `v${item.analysis.skill_version}`].filter(Boolean).join(' '),
+        item.analysis.model, `${item.char_count} 字`, formatTime(item.source_time)
+      ].filter(Boolean).join(' · '));
       footer.style.marginTop = '18px';
       wrap.append(footer);
       dialogBody.append(wrap);
@@ -506,7 +548,13 @@
     });
     $('dialog-close').addEventListener('click', () => dialog.close());
     $('refresh').addEventListener('click', refresh);
-    refresh();
+    $('filter').addEventListener('change', refresh);
+    loadCollections()
+      .then(refresh)
+      .catch(error => {
+        collectionsError = error.message;
+        refresh();
+      });
     setInterval(() => { if (!document.hidden) refresh(); }, 4000);
   </script>
 </body>

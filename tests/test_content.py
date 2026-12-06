@@ -1,4 +1,5 @@
 import json
+import shutil
 import time
 from pathlib import Path
 
@@ -8,17 +9,30 @@ from sqlalchemy import select
 
 from twin.content import MCP_TRANSCRIBE_TASK
 from twin.models import Task
-from twin.tools.registry import ToolRegistry
 
 AUTH = {"Authorization": "Bearer test-tools-token"}
+ROOT = Path(__file__).resolve().parents[1]
 
 
-def package(tmp_path, name, manifest, script):
-    directory = tmp_path / name
-    directory.mkdir()
-    (directory / "tool.json").write_text(json.dumps(manifest, ensure_ascii=False))
-    (directory / "run.py").write_text(script)
-    return directory
+class FakeSkillGateway:
+    def __init__(self):
+        self.calls = 0
+
+    async def chat(self, model, messages, **kwargs):
+        self.calls += 1
+        assert "流量操盘手" in messages[0]["content"]
+        analysis = {
+            "score": 87,
+            "verdict": "真实经历撑起的反常识钩子",
+            "summary": "测试总评",
+            "hook": {"text": "我投一万广告只卖一万", "type": "结果反差", "why": "具体数字制造信息差"},
+            "strengths": [{"point": "真实经历", "evidence": "我投一万广告只卖一万", "traffic": "容易共鸣"}],
+            "audience": "中小企业老板",
+            "angles": ["广告预算怎么花"],
+            "risks": ["开头略长"],
+        }
+        return {"choices": [{"message": {"content": json.dumps(analysis, ensure_ascii=False)},
+                             "finish_reason": "stop"}]}
 
 
 def wait_for(client, path, predicate, timeout=12):
@@ -39,40 +53,12 @@ def content_app(settings, tmp_path):
     from twin.main import create_app
 
     settings.tools_token = "test-tools-token"
+    settings.skills_dir = tmp_path / "skills"
+    shutil.copytree(ROOT / "skills" / "content.traffic",
+                    settings.skills_dir / "content.traffic")
     app = create_app(settings)
-    registry = ToolRegistry(settings.tools_dir)
-    analyzer = package(
-        tmp_path, "analysis", {
-            "schema_version": 1, "id": "content.analyze", "version": "1.0.0",
-            "name": "Test analyzer", "description": "fixture",
-            "entrypoint": "run.py", "file_inputs": ["text"],
-            "input_schema": {"type": "object", "properties": {
-                "max_chars": {"type": "integer"},
-                "title": {"type": "string"},
-                "source_url": {"type": "string"},
-            }, "additionalProperties": False},
-            "output_schema": {
-                "type": "object",
-                "required": ["score", "verdict", "summary", "hook", "strengths",
-                             "audience", "angles", "risks", "model", "char_count"],
-            },
-        },
-        """
-import json, sys
-from pathlib import Path
-request = json.load(sys.stdin)
-text = Path(request['files']['text']).read_text(encoding='utf-8')
-analysis = {
-    'score': 87, 'verdict': '真实经历撑起的反常识钩子', 'summary': '测试总评',
-    'hook': {'text': '我投一万广告只卖一万', 'type': '结果反差', 'why': '具体数字制造信息差'},
-    'strengths': [{'point': '真实经历', 'evidence': '投一万广告只卖一万', 'traffic': '容易共鸣'}],
-    'audience': '中小企业老板', 'angles': ['广告预算怎么花'],
-    'risks': ['开头略长'], 'model': 'test-qwen', 'char_count': len(text),
-}
-Path(request['output_dir'], 'analysis.json').write_text(json.dumps(analysis, ensure_ascii=False), encoding='utf-8')
-print(json.dumps({'output': analysis, 'artifacts': {'analysis': 'analysis.json'}}))
-""")
-    registry.install(analyzer, True, ("workflow",))
+    app.state.skills.runner.model_gateway = None
+    app.state.skills.runner.gateway = FakeSkillGateway()
     return app
 
 
@@ -127,7 +113,9 @@ def test_mcp_text_is_discovered_and_analyzed(content_app):
         assert item["preview"].startswith("我投一万广告只卖一万")
         assert item["folder"].endswith("transcript")
         assert item["analysis"]["result"]["score"] == 87
-        assert item["analysis"]["model"] == "test-qwen"
+        assert item["analysis"]["model"] == "local-chat"
+        assert item["analysis"]["skill"] == "content.traffic"
+        assert item["analysis"]["skill_version"] == "1.0.0"
 
         text = client.get(f"/api/content/{item['id']}/text")
         assert text.status_code == 200
@@ -188,19 +176,24 @@ def test_delete_removes_files_records_and_tasks(content_app):
                 assert session.get(Task, task_id) is None
 
 
-def test_content_appears_before_analysis_finishes(content_app):
+def test_content_waits_for_skill_then_analyzes(content_app):
     app = content_app
-    registry = app.state.tools.registry
-    registry.configure("content.analyze", False, ("workflow",))
+    manifest_path = app.state.settings.skills_dir / "content.traffic" / "skill.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["enabled"] = False
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
     with TestClient(app, headers=AUTH) as client:
         publish_mcp_content(app, client, "d" * 32)
-        rows = wait_for(client, "/api/content",
-                        lambda items: items and items[0]["analysis"]["status"] == "pending")
+        rows = wait_for(
+            client, "/api/content",
+            lambda items: items and items[0]["analysis"]["status"] == "pending"
+            and "未就绪" in (items[0]["analysis"]["error"] or ""),
+        )
         assert rows[0]["preview"].startswith("我投一万广告只卖一万")
         assert rows[0]["analysis"]["result"] is None
-        assert "未启用" in rows[0]["analysis"]["error"]
 
-        registry.configure("content.analyze", True, ("workflow",))
+        manifest["enabled"] = True
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
         rows = wait_for(client, "/api/content",
                         lambda items: items[0]["analysis"]["status"] == "succeeded")
         assert rows[0]["analysis"]["result"]["score"] == 87

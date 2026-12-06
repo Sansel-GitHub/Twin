@@ -25,5 +25,7 @@ async def test_twin_mcp_server_lists_its_tools():
             result = await session.list_tools()
     names = {tool.name for tool in result.tools}
     assert {"twin_health", "content_list", "content_get",
-            "content_analyze", "task_list", "tools_list",
+            "content_analyze", "skills_list", "skill_run", "skill_result",
+            "collections_list", "collection_items", "collection_tag",
+            "task_list", "tools_list",
             "creation_list", "creation_tag", "creation_metrics"} <= names

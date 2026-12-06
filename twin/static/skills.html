@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skills · Twin</title>
+  <link rel="stylesheet" href="/static/admin.css">
+  <style>
+    :root { color-scheme: light dark; --background: #f6f7f4; --panel: #fff; --ink: #202b28; --muted: #52615c; --line: #d9e1da; --good: #136642; --warn: #9b4c1a; }
+    @media (prefers-color-scheme: dark) { :root { --background: #17201d; --panel: #212b27; --ink: #ecf3ee; --muted: #b3c2b7; --line: #45524a; --good: #8cdfb0; --warn: #ffb584; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--background); color: var(--ink); font: 15px/1.6 system-ui, sans-serif; }
+    header.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    h1 { margin: 0; font-size: clamp(26px, 4vw, 37px); letter-spacing: -.04em; }
+    button { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); cursor: pointer; padding: 7px 14px; white-space: nowrap; font: inherit; }
+    p { margin: 8px 0 20px; color: var(--muted); }
+    .table { border: 1px solid var(--line); border-radius: 12px; overflow: auto; background: var(--panel); }
+    table { border-collapse: collapse; width: 100%; text-align: left; }
+    th, td { border-bottom: 1px solid var(--line); padding: 13px 16px; vertical-align: top; }
+    th { color: var(--muted); font-weight: 550; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: color-mix(in srgb, var(--line) 22%, transparent); }
+    small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+    .ready { color: var(--good); }
+    .unavailable, .disabled { color: var(--warn); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { border: 1px solid var(--line); border-radius: 99px; padding: 1px 9px; font-size: 12px; color: var(--muted); }
+    dialog { width: min(820px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 14px; padding: 0; background: var(--panel); color: var(--ink); }
+    dialog::backdrop { background: rgba(10, 18, 14, .45); }
+    .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+    .dialog-head h2 { margin: 0; font-size: 19px; }
+    .dialog-body { padding: 18px 20px 24px; }
+    .dialog-body h3 { margin: 18px 0 6px; font-size: 14px; }
+    .dialog-body h3:first-child { margin-top: 0; }
+    pre { margin: 6px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--background); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; max-height: 320px; overflow: auto; }
+    .meta-line { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <div class="admin-header"><div class="admin-frame">
+    <a class="admin-brand" href="/">Twin</a>
+    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/chat">AI 对话</a><a href="/content">内容管理</a><a href="/skills" aria-current="page">Skills</a><a href="/tools">Tools 广场</a><a href="/mcp">MCP</a><a href="/api">API</a></nav>
+  </div></div>
+  <main class="admin-main admin-frame">
+    <header class="page-head"><h1>Skills</h1><button id="refresh" type="button">刷新</button></header>
+    <p>Skill 是 Twin 的判断方法：提示词、输出契约和模型参数放在 <code>skills/</code> 目录，执行由平台统一完成。点一行查看它到底怎么判断。</p>
+    <p id="status" role="status">正在读取 Skill 注册表…</p>
+    <div class="table" id="catalog" hidden>
+      <table aria-label="Twin 已注册 Skill">
+        <thead><tr><th scope="col">Skill</th><th scope="col">版本 / 状态</th><th scope="col">输出字段</th><th scope="col">用途</th></tr></thead>
+        <tbody id="skills"></tbody>
+      </table>
+    </div>
+  </main>
+  <dialog id="detail">
+    <div class="dialog-head"><h2 id="detail-title">Skill</h2><button id="detail-close" type="button">关闭</button></div>
+    <div class="dialog-body" id="detail-body"></div>
+  </dialog>
+  <script>
+    const catalog = document.querySelector('#catalog');
+    const rows = document.querySelector('#skills');
+    const status = document.querySelector('#status');
+    const dialog = document.querySelector('#detail');
+    const dialogTitle = document.querySelector('#detail-title');
+    const dialogBody = document.querySelector('#detail-body');
+    const stateNames = {ready: '可调用', disabled: '已停用', unavailable: '不可用'};
+    let busy = false;
+    let lastSnapshot;
+
+    function node(tag, className, text) {
+      const item = document.createElement(tag);
+      if (className) item.className = className;
+      if (text !== undefined) item.textContent = text;
+      return item;
+    }
+
+    function cell(row, title, note) {
+      const td = row.insertCell();
+      td.append(node('div', '', title));
+      if (note) td.append(node('small', '', note));
+      return td;
+    }
+
+    async function refresh() {
+      if (busy) return;
+      busy = true;
+      try {
+        const response = await fetch('/api/skills', {cache: 'no-store'});
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const skills = await response.json();
+        const snapshot = JSON.stringify(skills);
+        if (snapshot !== lastSnapshot) {
+          rows.replaceChildren();
+          for (const skill of skills) {
+            const row = rows.insertRow();
+            row.addEventListener('click', () => showDetail(skill.id));
+            cell(row, skill.name || skill.id, skill.id);
+            cell(row, `v${skill.version || '—'} · ${stateNames[skill.status] || '未知'}`,
+                 [skill.model || '平台默认模型', skill.reason].filter(Boolean).join(' · '));
+            const fields = node('div', 'chips');
+            (skill.output_fields || []).forEach(field => fields.append(node('span', 'chip', field)));
+            const fieldCell = row.insertCell();
+            fieldCell.append(fields);
+            cell(row, skill.description || '', `prompt ${String(skill.prompt_sha256 || '').slice(0, 10)}…`);
+          }
+        }
+        lastSnapshot = snapshot;
+        catalog.hidden = skills.length === 0;
+        status.textContent = skills.length ? `${skills.length} 个 Skill · 修改提示词后刷新即可生效` : '还没有注册 Skill。';
+      } catch (error) {
+        catalog.hidden = true;
+        status.textContent = `暂时无法读取 Skill 注册表：${error.message}`;
+      } finally {
+        busy = false;
+      }
+    }
+
+    async function showDetail(id) {
+      dialogTitle.textContent = id;
+      dialogBody.replaceChildren(node('p', '', '正在读取…'));
+      if (!dialog.open) dialog.showModal();
+      try {
+        const response = await fetch(`/api/skills/${encodeURIComponent(id)}`, {cache: 'no-store'});
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const skill = await response.json();
+        dialogTitle.textContent = `${skill.name} · ${skill.id}`;
+        dialogBody.replaceChildren();
+        dialogBody.append(node('p', 'meta-line',
+          `v${skill.version} · ${stateNames[skill.status] || skill.status} · 模型 ${skill.model || '平台默认'} · prompt ${skill.prompt_sha256.slice(0, 16)}…`));
+        dialogBody.append(node('p', '', skill.description || ''));
+        dialogBody.append(node('h3', '', '输入'));
+        const input = node('div', 'chips');
+        (skill.input_fields || []).forEach(field => input.append(node('span', 'chip', field)));
+        dialogBody.append(input);
+        dialogBody.append(node('h3', '', '输出字段'));
+        const output = node('div', 'chips');
+        (skill.output_fields || []).forEach(field => output.append(node('span', 'chip', field)));
+        dialogBody.append(output);
+        dialogBody.append(node('h3', '', '判断方法（system prompt）'));
+        dialogBody.append(node('pre', '', skill.prompts.system));
+        dialogBody.append(node('h3', '', '请求模板（user prompt）'));
+        dialogBody.append(node('pre', '', skill.prompts.user));
+        dialogBody.append(node('h3', '', '运行方式'));
+        dialogBody.append(node('pre', '', `POST /api/skills/${skill.id}/run\n{"text": "要分析的正文", "input": {"title": "可选标题"}}\n\n# 轮询任务\nGET /api/skills/tasks/{task_id}`));
+      } catch (error) {
+        dialogBody.replaceChildren(node('p', '', `读取失败：${error.message}`));
+      }
+    }
+
+    document.querySelector('#refresh').addEventListener('click', refresh);
+    document.querySelector('#detail-close').addEventListener('click', () => dialog.close());
+    refresh();
+    setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+  </script>
+</body>
+</html>

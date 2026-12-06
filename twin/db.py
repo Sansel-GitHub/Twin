@@ -9,6 +9,17 @@ Base = declarative_base()
 _engine: Optional[Engine] = None
 SessionLocal = None
 
+# create_all 不会给已有表加列；这里只做向后兼容的轻量迁移。
+ADDED_COLUMNS = {
+    "chat_attachments": {
+        "content_id": "VARCHAR(32) NOT NULL DEFAULT ''",
+    },
+    "content_records": {
+        "analysis_skill": "VARCHAR(90) NOT NULL DEFAULT ''",
+        "analysis_skill_version": "VARCHAR(40) NOT NULL DEFAULT ''",
+    },
+}
+
 
 def init_engine(db_url: str) -> Engine:
     global _engine, SessionLocal
@@ -26,15 +37,20 @@ def create_all() -> None:
 
 
 def _ensure_columns() -> None:
-    """SQLite 的轻量迁移：create_all 不会给已有表加列。"""
-    tables = set(inspect(_engine).get_table_names())
-    if "chat_attachments" not in tables:
+    if _engine is None:
         return
-    columns = {column["name"] for column in inspect(_engine).get_columns("chat_attachments")}
-    if "content_id" not in columns:
-        with _engine.begin() as connection:
-            connection.execute(text(
-                "ALTER TABLE chat_attachments ADD COLUMN content_id VARCHAR(32) NOT NULL DEFAULT ''"))
+    inspector = inspect(_engine)
+    tables = set(inspector.get_table_names())
+    for table, additions in ADDED_COLUMNS.items():
+        if table not in tables:
+            continue
+        columns = {column["name"] for column in inspector.get_columns(table)}
+        for name, definition in additions.items():
+            if name in columns:
+                continue
+            with _engine.begin() as connection:
+                connection.execute(text(
+                    f"ALTER TABLE {table} ADD COLUMN {name} {definition}"))
 
 
 def get_session():

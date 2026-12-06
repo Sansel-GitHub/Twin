@@ -10,6 +10,7 @@ from twin import __version__, db
 from twin.api import admin as admin_api
 from twin.api import content as content_api
 from twin.api import chat as chat_api
+from twin.api import collections as collections_api
 from twin.api import creation as creation_api
 from twin.api import events as events_api
 from twin.api import feishu, health
@@ -17,11 +18,13 @@ from twin.api import features as features_api
 from twin.api import gateway as gateway_api
 from twin.api import mcp as mcp_api
 from twin.api import routes as routes_api
+from twin.api import skills as skills_api
 from twin.api import tasks as tasks_api
 from twin.api import tools as tools_api
 from twin.config import Settings
 from twin.chat import ChatService
 from twin.chat_media import ChatMediaService
+from twin.collection_service import CollectionService
 from twin.content import ContentService
 from twin.creation import CreationService
 from twin.events import EventBus
@@ -34,6 +37,8 @@ from twin.knowledge import KnowledgeStore
 from twin.mcp_client import McpServerService
 from twin.model_gateway import ModelGateway
 from twin.models import ModelRoute
+from twin.skills.runner import SkillRunner
+from twin.skills.service import SkillService
 from twin.tasks import TaskService
 from twin.tools.service import ToolService
 
@@ -81,7 +86,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             except Exception as exc:  # 向量库故障不阻断服务启动
                 logger.warning("qdrant init failed: %s", exc)
         try:
-            async with app.state.tools.worker(), app.state.recordings.worker(), app.state.content.worker():
+            async with (app.state.tools.worker(), app.state.recordings.worker(),
+                        app.state.skills.worker(), app.state.content.worker()):
                 yield
         finally:
             app.state.knowledge.close()
@@ -95,8 +101,6 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.bus = bus
     app.state.task_service = TaskService(bus)
     app.state.tools = ToolService(settings.tools_dir, db.SessionLocal, app.state.task_service)
-    app.state.content = ContentService(app.state.tools, settings.data_dir)
-    app.state.creation = CreationService(db.SessionLocal, app.state.content)
     app.state.mcp_servers = McpServerService(db.SessionLocal)
     app.state.ingest = ContentIngestService(app.state.tools, app.state.mcp_servers)
     app.state.recordings = RecordingWorkflow(settings.data_dir, app.state.tools,
@@ -111,6 +115,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         app.state.gateway = GatewayClient(settings.gateway_base_url, settings.gateway_api_key)
     app.state.recordings.gateway = app.state.gateway
     app.state.recordings.chat_model = settings.local_chat_model
+    app.state.skills = SkillService(
+        settings.skills_dir, db.SessionLocal, app.state.task_service,
+        SkillRunner(app.state.gateway, app.state.model_gateway, settings.local_chat_model),
+        app.state.tools.artifacts, settings.data_dir,
+    )
+    app.state.content = ContentService(app.state.tools, settings.data_dir, app.state.skills)
+    app.state.collections = CollectionService(db.SessionLocal, app.state.content)
+    app.state.creation = CreationService(db.SessionLocal, app.state.content, app.state.collections)
     app.state.chat_media = ChatMediaService(db.SessionLocal, app.state.tools.artifacts,
                                             app.state.ingest)
     app.state.chat = ChatService(db.SessionLocal, settings, app.state.gateway,
@@ -128,8 +140,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         routes_api.router,
         events_api.router,
         tools_api.router,
+        skills_api.router,
         feishu.router,
         content_api.router,
+        collections_api.router,
         creation_api.router,
         chat_api.router,
         admin_api.router,

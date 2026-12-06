@@ -23,7 +23,7 @@ launchctl bootout gui/$(id -u)/ai.twin.server
 | 场景 | 峰值 | 释放时机 |
 |---|---|---|
 | 飞书对话（本地模型） | ≈3.5 GB | 请求带 `ttl=120`，闲置 2 分钟卸载 |
-| 内容流量分析（本地千问） | ≈3.5 GB | 工具请求同样带 `ttl`，分析完闲置 2 分钟卸载 |
+| 内容流量分析（本地千问） | ≈3.5 GB | Skill 请求同样带 `ttl`，分析完闲置 2 分钟卸载 |
 | 外文翻译 | ≈3.6 GB | 请求带 `ttl=60`，闲置 1 分钟卸载 |
 | 中文转写（Paraformer） | ≈2.3 GB | 模型闲置 300 秒释放；torch 运行时约 1.2 GB 常留 |
 | 图片 OCR / 链接下载 | 极小 | 立即 |
@@ -47,8 +47,8 @@ tail -20 ~/Library/Logs/twin-feishu.log   # 飞书长连接
 - 飞书没反应：先看 `twin-feishu.log` 与 `launchctl list | grep twin`；长连接断了会由 KeepAlive 自动重启。
 - 对话/翻译报错：确认 LM Studio 的本地服务器在 1235 上（`curl -s localhost:1235/v1/models`）。
 - 任务卡住：`GET /api/tasks`，或转写任务页 `http://127.0.0.1:2345/feishu/tasks` 看阶段与错误。
-- 内容没出现：先看 `http://127.0.0.1:2345/content` 与 `GET /api/content`；分析一直「等待」时确认 `content.analyze` 已注册并启用。
-- 管理后台导航消失：所有管理页统一为「管理首页 / 内容管理 / Tools 广场 / MCP / API」；API 页在 `/api`，Swagger 在 `/docs`。
+- 内容没出现：先看 `http://127.0.0.1:2345/content` 与 `GET /api/content`；分析一直「等待」时检查 `skills/content.traffic/skill.json` 的 `enabled`，以及模型网关是否可用。
+- 管理后台导航消失：所有管理页统一为「管理首页 / AI 对话 / 内容管理 / Skills / Tools 广场 / MCP / API」；API 页在 `/api`，Swagger 在 `/docs`。
 - MCP 页显示「缺少 mcp 依赖」：在 Twin 的 venv 执行 `.venv/bin/python -m pip install 'mcp>=2.3,<3'`，刷新 `/mcp`。
 - MCP 工具调用失败：确认 Twin 在 `TWIN_MCP_BASE_URL`（默认 `http://127.0.0.1:2345`）上；MCP 进程由 DSH/客户端按需拉起，不由 launchd 常驻。
 - 外部 MCP 服务测试失败：检查 `/mcp` 里的 command/args/cwd/env。infomcp 的 command 要指向 `mcp-collection/info-mcp/.venv/bin/python`，cwd 指向 `info-mcp`。

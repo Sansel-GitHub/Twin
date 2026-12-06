@@ -140,7 +140,8 @@ class ModelGateway:
             raise GatewayError(f"{provider.label}尚未配置", 503)
         return model, provider
 
-    async def request(self, operation: str, data: dict, *, probe: bool = False) -> dict:
+    async def request(self, operation: str, data: dict, *, probe: bool = False,
+                      timeout: Optional[float] = None) -> dict:
         model, provider = await self._resolve(operation, data)
         start = monotonic()
         request_body = {**data, "model": model.upstream_id}
@@ -149,8 +150,9 @@ class ModelGateway:
         if probe and operation == "chat" and provider.base_url == "https://api.deepseek.com/v1":
             request_body["thinking"] = {"type": "disabled"}
         try:
+            options = {"timeout": httpx.Timeout(timeout, connect=4)} if timeout else {}
             response = await self.client.post(f"{provider.base_url}/{ENDPOINTS[operation]}",
-                                              headers=provider.headers(), json=request_body)
+                                              headers=provider.headers(), json=request_body, **options)
             check_response(response)
             payload = response.json()
             if not isinstance(payload, dict):
