@@ -62,6 +62,11 @@ modules:
     entry: twin/api
     config_keys: [FEISHU_VERIFICATION_TOKEN]
     depends: [tasks, gateway, model_gateway, knowledge, tools, feishu, content]
+  - id: creation
+    purpose: 我的创作标签、平台指标与未来 Agent 的读写接口
+    entry: twin/creation.py
+    config_keys: []
+    depends: [content, models, db]
   - id: mcp_server
     purpose: 对外 MCP stdio 服务，把内容、任务、工具能力暴露给 DSH 等客户端
     entry: twin/mcp_server.py

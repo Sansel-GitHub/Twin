@@ -102,6 +102,7 @@ class ArtifactStore:
         """把 MCP 返回的文字写成 Twin 的普通产物，供内容管理读取。"""
         if not UPLOAD_ID.fullmatch(task_id) or attempt < 1 or not SLOT.fullmatch(slot):
             raise ToolError("invalid text artifact target")
+        self.root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=self.root) as directory:
             output = Path(directory) / "output"
             output.mkdir()

@@ -30,8 +30,8 @@ def content_page():
 
 
 @router.get("/api/content")
-def list_content(request: Request):
-    return service(request).items()
+def list_content(request: Request, include_creation: bool = False):
+    return service(request).items(include_creation=include_creation)
 
 
 @router.get("/api/content/{content_id}")

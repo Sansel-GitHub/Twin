@@ -196,3 +196,20 @@ class MCPServer(Base):
     tools_json = Column(Text, nullable=False, default="[]")
     created_at = Column(DateTime, nullable=False, default=_now)
     updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+
+
+class ContentCreation(Base):
+    """内容进入「我的创作」后的标签与平台数据。"""
+
+    __tablename__ = "content_creations"
+
+    content_id = Column(String(32), primary_key=True)
+    tags_json = Column(Text, nullable=False, default="[]")
+    published_at = Column(DateTime, nullable=True)
+    views = Column(Integer, nullable=False, default=0)
+    likes = Column(Integer, nullable=False, default=0)
+    favorites = Column(Integer, nullable=False, default=0)
+    comments = Column(Integer, nullable=False, default=0)
+    metrics_updated_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=_now)
+    updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)

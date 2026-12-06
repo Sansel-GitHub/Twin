@@ -9,6 +9,7 @@ from sqlalchemy import select
 from twin import __version__, db
 from twin.api import admin as admin_api
 from twin.api import content as content_api
+from twin.api import creation as creation_api
 from twin.api import events as events_api
 from twin.api import feishu, health
 from twin.api import features as features_api
@@ -19,6 +20,7 @@ from twin.api import tasks as tasks_api
 from twin.api import tools as tools_api
 from twin.config import Settings
 from twin.content import ContentService
+from twin.creation import CreationService
 from twin.events import EventBus
 from twin.features import DEFAULT_FEATURES
 from twin.feishu.client import FeishuClient
@@ -90,6 +92,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.task_service = TaskService(bus)
     app.state.tools = ToolService(settings.tools_dir, db.SessionLocal, app.state.task_service)
     app.state.content = ContentService(app.state.tools, settings.data_dir)
+    app.state.creation = CreationService(db.SessionLocal, app.state.content)
     app.state.mcp_servers = McpServerService(db.SessionLocal)
     app.state.recordings = RecordingWorkflow(settings.data_dir, app.state.tools,
                                              FeishuClient(settings.feishu_app_id, settings.feishu_app_secret))
@@ -116,6 +119,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         tools_api.router,
         feishu.router,
         content_api.router,
+        creation_api.router,
         admin_api.router,
         mcp_api.router,
     ):

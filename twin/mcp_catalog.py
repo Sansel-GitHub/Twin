@@ -33,4 +33,16 @@ MCP_TOOLS = [
         "name": "tools_list",
         "description": "列出 Twin 已注册的本地工具、版本、可用状态和允许的调用方。",
     },
+    {
+        "name": "creation_list",
+        "description": "列出「我的创作」区域的内容、平台数据与互动率，供 Agent 做增长分析。",
+    },
+    {
+        "name": "creation_tag",
+        "description": "给一条内容打标；默认加入「我的创作」。",
+    },
+    {
+        "name": "creation_metrics",
+        "description": "补录一条创作内容的播放、点赞、收藏、评论和发布时间。",
+    },
 ]

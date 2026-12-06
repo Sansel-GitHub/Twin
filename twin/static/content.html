@@ -38,10 +38,12 @@
     .badge.recording { color: #8a4b12; border-color: #e8cba8; background: #fdf4e7; }
     .badge.link { color: #145c43; border-color: #bcdfcd; background: #edf8f1; }
     .badge.image { color: #45508a; border-color: #c9cdea; background: #f0f2fd; }
+    .badge.creation { color: var(--green); border-color: #bcdfcd; background: var(--soft); }
     @media (prefers-color-scheme: dark) {
       .badge.recording { color: #ffd6a8; border-color: #6b4b2a; background: #3a2c1d; }
       .badge.link { color: #a9edc7; border-color: #2f5c45; background: #223b2e; }
       .badge.image { color: #c9cdf6; border-color: #434a78; background: #2a2e45; }
+    .badge.creation { color: #a9edc7; border-color: #2f5c45; background: #223b2e; }
     }
     .content-title { font-weight: 650; overflow-wrap: anywhere; margin-bottom: 6px; }
     .snippet { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -93,7 +95,7 @@
 <body>
   <div class="admin-header"><div class="admin-frame">
     <a class="admin-brand" href="/">Twin</a>
-    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/content" aria-current="page">内容管理</a><a href="/tools">Tools 广场</a><a href="/mcp">MCP</a><a href="/api">API</a></nav>
+    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/content" aria-current="page">内容管理</a><a href="/creation">我的创作</a><a href="/tools">Tools 广场</a><a href="/mcp">MCP</a><a href="/api">API</a></nav>
   </div></div>
   <main class="admin-main admin-frame">
     <div class="intro">
@@ -103,7 +105,6 @@
       </div>
       <div class="toolbar">
         <button type="button" id="refresh">刷新</button>
-        <a href="/feishu/tasks" style="font-size:13px">转写任务</a>
       </div>
     </div>
     <section class="panel">
@@ -271,7 +272,12 @@
       row.append(kind);
 
       const preview = node('td');
-      preview.append(node('div', 'content-title', item.title || '未命名内容'));
+      const title = node('div', 'content-title', item.title || '未命名内容');
+      if (item.creation && item.creation.is_creation) {
+        title.append(' ');
+        title.append(node('span', 'badge creation', '我的创作'));
+      }
+      preview.append(title);
       preview.append(node('p', 'snippet', item.preview || '（没有可预览的文字）'));
       const foot = node('div', 'preview-foot');
       foot.append(node('span', 'meta', `${item.char_count} 字 · 右键打开文件夹`));
@@ -279,11 +285,16 @@
       const open = node('button', 'link-btn', '全文');
       open.type = 'button';
       open.addEventListener('click', () => showText(item));
+      const tagged = item.creation && item.creation.is_creation;
+      const tag = node('button', 'link-btn', tagged ? '★ 我的创作' : '☆ 加入我的创作');
+      tag.type = 'button';
+      tag.title = tagged ? '从我的创作移出' : '加入我的创作';
+      tag.addEventListener('click', () => toggleCreation(item));
       const remove = node('button', 'link-btn danger', '删除');
       remove.type = 'button';
       remove.disabled = item.analysis.status === 'running';
       remove.addEventListener('click', () => deleteContent(item));
-      actions.append(open, remove);
+      actions.append(open, tag, remove);
       foot.append(actions);
       preview.append(foot);
       row.append(preview);
@@ -359,6 +370,24 @@
         notify(`重新分析失败：${error.message}`);
       } finally {
         if (control) control.disabled = false;
+      }
+    }
+
+    async function toggleCreation(item) {
+      const tagged = item.creation && item.creation.is_creation;
+      try {
+        if (tagged) {
+          await request(`/api/content/${encodeURIComponent(item.id)}/tags/${encodeURIComponent('我的创作')}`, {method: 'DELETE'});
+        } else {
+          await request(`/api/content/${encodeURIComponent(item.id)}/tags`, {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({tag: '我的创作'})
+          });
+        }
+        notify(tagged ? '已移出我的创作' : '已加入我的创作');
+        await refresh();
+      } catch (error) {
+        notify(`${tagged ? '移出' : '加入'}失败：${error.message}`);
       }
     }
 

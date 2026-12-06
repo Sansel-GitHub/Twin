@@ -17,7 +17,7 @@ from uuid import NAMESPACE_URL, uuid5
 from sqlalchemy import select
 
 from twin.feishu.inbox import IMAGE_TASK, LINK_TASK, RECORDING_TASK
-from twin.models import ContentRecord, Task
+from twin.models import ContentCreation, ContentRecord, Task
 from twin.tools.artifacts import UPLOAD_ID
 from twin.tools.registry import ToolError
 from twin.tools.service import TOOL_TASK_TYPE, ToolService
@@ -90,6 +90,32 @@ def _duration(value) -> int:
         return max(0, round(float(value)))
     except (TypeError, ValueError):
         return 0
+
+
+def describe_creation(row: Optional[ContentCreation]) -> Optional[dict]:
+    if row is None:
+        return None
+    try:
+        tags = json.loads(row.tags_json or "[]")
+    except (TypeError, ValueError):
+        tags = []
+    tags = [item for item in tags if isinstance(item, str)] if isinstance(tags, list) else []
+    views = max(0, int(row.views or 0))
+    likes = max(0, int(row.likes or 0))
+    favorites = max(0, int(row.favorites or 0))
+    comments = max(0, int(row.comments or 0))
+    interactions = likes + favorites + comments
+    return {
+        "tags": tags,
+        "is_creation": "我的创作" in tags,
+        "published_at": row.published_at.isoformat() + "Z" if row.published_at else None,
+        "views": views,
+        "likes": likes,
+        "favorites": favorites,
+        "comments": comments,
+        "engagement_rate": round(interactions / views, 4) if views else 0.0,
+        "metrics_updated_at": row.metrics_updated_at.isoformat() + "Z" if row.metrics_updated_at else None,
+    }
 
 
 class ContentService:
@@ -175,14 +201,19 @@ class ContentService:
         )
 
     # ---- 对外读取 -------------------------------------------------------
-    def items(self) -> list[dict]:
+    def items(self, include_creation: bool = False) -> list[dict]:
         with self.sessions() as session:
             rows = session.scalars(
                 select(ContentRecord).order_by(ContentRecord.source_time.desc(), ContentRecord.id)
             ).all()
-            return [self.serialize(row) for row in rows]
+            creations = {row.content_id: describe_creation(row)
+                         for row in session.scalars(select(ContentCreation)).all()}
+            if not include_creation:
+                rows = [row for row in rows
+                        if not (creations.get(row.id) or {}).get("is_creation")]
+            return [self.serialize(row, creations.get(row.id)) for row in rows]
 
-    def serialize(self, row: ContentRecord) -> dict:
+    def serialize(self, row: ContentRecord, creation: Optional[dict] = None) -> dict:
         analysis = _loads(row.analysis_json)
         folder = str(Path(row.text_path).parent)
         try:
@@ -202,6 +233,7 @@ class ContentService:
             "duration_seconds": row.duration_seconds,
             "text_artifact_id": row.text_artifact_id,
             "folder": folder,
+            "creation": creation,
             "analysis": {
                 "status": row.analysis_status,
                 "error": row.analysis_error,
@@ -219,7 +251,8 @@ class ContentService:
 
     def get_item(self, content_id: str) -> dict:
         with self.sessions() as session:
-            return self.serialize(self.get(session, content_id))
+            row = self.get(session, content_id)
+            return self.serialize(row, describe_creation(session.get(ContentCreation, content_id)))
 
     def path_for(self, row: ContentRecord) -> Path:
         try:
@@ -262,7 +295,7 @@ class ContentService:
             row.analysis_error = None
             row.analysis_task_id = ""
             session.commit()
-            return self.serialize(row)
+            return self.serialize(row, describe_creation(session.get(ContentCreation, content_id)))
 
     def delete(self, content_id: str) -> dict:
         """删除内容、分析结果、原文件和相关任务记录。"""
@@ -304,6 +337,9 @@ class ContentService:
                     session.delete(task)
                     seen.add(task.id)
                     records += 1
+            creation = session.get(ContentCreation, content_id)
+            if creation is not None:
+                session.delete(creation)
             session.delete(row)
             session.commit()
             return {"deleted": True, "id": content_id, "files": files, "records": records + 1}

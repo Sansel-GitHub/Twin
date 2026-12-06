@@ -6,6 +6,7 @@
 import logging
 import os
 import sys
+from typing import Optional
 from urllib.parse import quote
 
 import httpx
@@ -51,12 +52,13 @@ def build():
         return _request("GET", "/healthz")
 
     @mcp.tool()
-    def content_list(limit: int = 20) -> list:
+    def content_list(limit: int = 20, include_creation: bool = False) -> list:
         """列出内容管理里的本机文字（录音、视频链接、图片 OCR）。
 
-        limit 取 1 到 100，默认 20；返回来源时间、属性、预览和分析状态。
+        limit 取 1 到 100，默认 20；默认只列未打「我的创作」的内容，
+        include_creation=true 时连同我的创作一起返回。
         """
-        data = _request("GET", "/api/content")
+        data = _request("GET", "/api/content", params={"include_creation": include_creation})
         if not isinstance(data, list):
             return [data]
         return data[:max(1, min(limit, 100))]
@@ -100,6 +102,29 @@ def build():
         if not isinstance(data, list):
             return [data]
         return data
+
+    @mcp.tool()
+    def creation_list(sort: str = "published") -> dict:
+        """列出「我的创作」区域的内容、平台数据与互动率。
+
+        sort 取 published / views / engagement；返回 summary 与 items。
+        """
+        return _request("GET", "/api/creation", params={"sort": sort})
+
+    @mcp.tool()
+    def creation_tag(content_id: str, tag: str = "我的创作") -> dict:
+        """给一条内容打标；默认打上「我的创作」，之后会出现在 /creation。"""
+        return _request("POST", f"/api/content/{quote(content_id)}/tags", json={"tag": tag})
+
+    @mcp.tool()
+    def creation_metrics(content_id: str, views: Optional[int] = None, likes: Optional[int] = None,
+                         favorites: Optional[int] = None, comments: Optional[int] = None,
+                         published_at: str = "") -> dict:
+        """补录一条创作内容的平台数据；published_at 可传 ISO 时间字符串。"""
+        body = {"views": views, "likes": likes, "favorites": favorites,
+                "comments": comments, "published_at": published_at or None}
+        body = {key: value for key, value in body.items() if value is not None}
+        return _request("PUT", f"/api/content/{quote(content_id)}/metrics", json=body)
 
     return mcp
 

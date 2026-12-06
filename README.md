@@ -31,6 +31,7 @@ uvicorn twin.main:app --host 127.0.0.1 --port 2345
 - 模型路由：`GET http://127.0.0.1:2345/api/routes`
 - 事件流（SSE）：`GET http://127.0.0.1:2345/api/events`
 - 内容管理：`GET http://127.0.0.1:2345/content`
+- 我的创作：`GET http://127.0.0.1:2345/creation`
 - Tools 广场：`GET http://127.0.0.1:2345/tools`
 - MCP 接入：`GET http://127.0.0.1:2345/mcp`
 - API 目录：`GET http://127.0.0.1:2345/api`（Swagger 调试仍在 `/docs`）
@@ -76,8 +77,9 @@ python -m twin.tools register examples/tools/content-analyze --enable --allow ow
 
 ## 管理后台
 
-导航固定为「管理首页 / 内容管理 / Tools 广场 / MCP / API」，所有页面共用同一套头部，不再出现点进 Tools 或 API 后导航消失的情况。
+导航固定为「管理首页 / 内容管理 / 我的创作 / Tools 广场 / MCP / API」，所有页面共用同一套头部，不再出现点进 Tools 或 API 后导航消失的情况。
 
+- **我的创作**：把内容打上「我的创作」后进入新区域，补播放/点赞/收藏/评论，做互动率与增长复盘。API/MCP 契约见 [我的创作与增长数据](docs/creation.md)。
 - **Tools 广场**：Twin 自己的内部工具注册表，当前保留内容流量分析（`content.analyze`）；转写/OCR 已移到 MCP Client，不再维护重复适配器。
 - **MCP**：同时管理两个方向——Twin 作为 MCP Server 接入 DSH / Claude / Trae，以及 Twin 作为 MCP Client 接入 infomcp 等外部服务。页面可测试连接、发现工具、直接调用。
 - **API**：按标签分组的接口目录，支持筛选；底部有鉴权说明。需要在线调试时再进 FastAPI 自带的 Swagger `/docs`。
@@ -92,7 +94,7 @@ Twin 的 MCP 服务是独立 stdio 进程，只调用 Twin 的本机 HTTP API：
 .venv/bin/python -m twin.mcp_server
 ```
 
-暴露 `twin_health`、`content_list`、`content_get`、`content_analyze`、`task_list`、`tools_list` 六个工具。Twin 同时作为 MCP Client 接入了 infomcp，可在 `/mcp` 页测试连接、发现 `process/submit/wait/result/list_jobs/cancel` 并直接调用。
+暴露 `twin_health`、`content_list`、`content_get`、`content_analyze`、`task_list`、`tools_list`、`creation_list`、`creation_tag`、`creation_metrics` 九个工具。Twin 同时作为 MCP Client 接入了 infomcp，可在 `/mcp` 页测试连接、发现 `process/submit/wait/result/list_jobs/cancel` 并直接调用。
 
 它和 Tools 广场不是二选一：
 
@@ -102,7 +104,17 @@ Twin 的 MCP 服务是独立 stdio 进程，只调用 Twin 的本机 HTTP API：
 
 详细说明、工具读取方式和 DSH bundle 示例见 [Twin 与 MCP](docs/mcp.md)。
 
-## 网关与迁移到 Mac mini
+## 我的创作
+
+在内容管理点「☆ 加入我的创作」，这条内容会从内容管理移到 `/creation`。那里可以补：
+
+- 发布时间
+- 播放、点赞、收藏、评论
+- 自动计算互动率 =（点赞 + 收藏 + 评论）/ 播放
+
+这一层刻意和内容分析解耦：`/api/creation` 只返回内容资产和指标，未来 Agent/Skill 可以自己决定怎么做增长分析；MCP Server 也暴露了 `creation_list`、`creation_tag`、`creation_metrics`。字段和调用方式见 [我的创作与增长数据](docs/creation.md)。
+
+## 网关与迁移到 Mac Mini
 
 1. 从 Gitee 克隆 Twin，在目标 Mac 按快速开始建虚拟环境并创建自己的 `.env`。
 2. 同一个 Twin 服务提供管理页与 `/v1/models`、`/v1/chat/completions`、`/v1/embeddings`。Ollama 或 Bionic 提供本地推理，DeepSeek 提供按需云端推理。按实际安装情况设置模型 ID 和服务地址，再在首页点「检测连接」。

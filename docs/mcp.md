@@ -43,13 +43,16 @@ run.py 从 stdin 读 JSON，产物写到 output_dir，Twin 归档成 artifact
 | 工具 | 作用 |
 |---|---|
 | `twin_health` | 检查 Twin 是否在线 |
-| `content_list` | 列出内容管理里的文字及分析状态 |
+| `content_list` | 列出内容管理里的文字及分析状态；默认不含「我的创作」 |
 | `content_get` | 按 ID 读取内容，可选返回全文 |
 | `content_analyze` | 重新排队本地千问分析 |
 | `task_list` | 列出最近任务 |
 | `tools_list` | 列出 Twin 已注册本地工具 |
+| `creation_list` | 读「我的创作」列表、平台指标与互动率 |
+| `creation_tag` | 给内容打「我的创作」或其它标签 |
+| `creation_metrics` | 回写播放、点赞、收藏、评论、发布时间 |
 
-只读工具为主；`content_analyze` 只写任务队列，不删除内容、不执行任意工具。
+只读工具为主；`content_analyze`、`creation_tag` 和 `creation_metrics` 会写任务/内容数据，但不会删除内容、执行任意工具。
 
 ### 接入 DSH
 
