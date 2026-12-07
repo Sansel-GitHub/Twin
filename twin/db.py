@@ -11,6 +11,11 @@ SessionLocal = None
 
 # create_all 不会给已有表加列；这里只做向后兼容的轻量迁移。
 ADDED_COLUMNS = {
+    "content_drafts": {
+        "published_url": "VARCHAR(1000) NOT NULL DEFAULT ''",
+        "published_provider": "VARCHAR(40) NOT NULL DEFAULT ''",
+        "published_at": "DATETIME",
+    },
     "chat_attachments": {
         "content_id": "VARCHAR(32) NOT NULL DEFAULT ''",
     },
@@ -51,6 +56,12 @@ def _ensure_columns() -> None:
             with _engine.begin() as connection:
                 connection.execute(text(
                     f"ALTER TABLE {table} ADD COLUMN {name} {definition}"))
+
+
+def new_session():
+    if SessionLocal is None:
+        raise RuntimeError("init_engine() must be called before get_session()")
+    return SessionLocal()
 
 
 def get_session():

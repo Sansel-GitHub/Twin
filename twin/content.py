@@ -10,15 +10,15 @@ import subprocess
 import sys
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 from urllib.parse import urlsplit
-from uuid import NAMESPACE_URL, uuid5
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from sqlalchemy import select
 
 from twin.collections import COLLECTION_KEYS, keys_for_tags
 from twin.feishu.inbox import IMAGE_TASK, LINK_TASK, RECORDING_TASK
-from twin.models import ContentCreation, ContentRecord, Task
+from twin.models import ContentCreation, ContentDraft, ContentRecord, Task
 from twin.skills.registry import SkillError
 from twin.skills.service import SKILL_TASK_TYPE, SkillService
 from twin.tools.artifacts import UPLOAD_ID
@@ -81,7 +81,7 @@ def first_sentence(text: str, limit: int = 52) -> str:
 def link_title(raw: str, url: str) -> str:
     title = URL_PATTERN.sub("", raw or "")
     title = re.sub(r"^(?:给我文字|帮我转写|转写|提取文字|看这个)[：:]\s*", "", title.strip())
-    title = title.strip(" 【】[]（）() -—\t")
+    title = title.strip(" 【】[]（）() -—\t")  # noqa: B005 - 去的是两侧装饰字符集合，不是前缀
     if title:
         return title[:300]
     host = urlsplit(url).hostname or "链接"
@@ -159,7 +159,7 @@ class ContentService:
         rows = session.scalars(
             select(Task).where(Task.type.in_(FEISHU_TYPES)).order_by(Task.created_at.desc())
         ).all()
-        parents = {}
+        parents: dict[str, Any] = {}
         for row in rows:
             child_id = _loads(row.output_json).get("tool_task_id")
             if isinstance(child_id, str) and child_id:
@@ -204,6 +204,31 @@ class ContentService:
             duration_seconds=_duration(content.get("duration_seconds")),
             source_time=source_time,
         )
+
+    def add_text(self, text: str, *, title: str = "") -> dict:
+        """手工投喂的一段文字：写成产物并直接建内容记录。
+
+        和转写产物的唯一区别是没有 MCP 任务，所以不走 sync 发现，直接建行；
+        建完的 analysis_status 仍是 pending，流量分析照常排队。
+        """
+        text = (text or "").strip()
+        if not text:
+            raise ContentError("内容不能为空")
+        content_id = uuid4().hex
+        artifact_id = self.tools.artifacts.write_text(content_id, 1, "text", text)
+        path = self.tools.artifacts.path(artifact_id)
+        heading = (title or "").strip() or first_sentence(text) or SOURCE_LABELS["text"]
+        with self.sessions() as session:
+            row = ContentRecord(
+                id=content_id, parent_task_id="", source_type="text",
+                title=heading[:500], detail="手工投喂 · 文字", source_url="",
+                text_artifact_id=artifact_id, text_path=str(path),
+                preview=preview_text(text), char_count=len(text), duration_seconds=0,
+                analysis_status="pending",
+            )
+            session.add(row)
+            session.commit()
+            return self.serialize(row, None)
 
     def items(self, include_creation: bool = False, collection: str = "") -> list[dict]:
         if collection and collection not in COLLECTION_KEYS:
@@ -358,6 +383,9 @@ class ContentService:
             creation = session.get(ContentCreation, content_id)
             if creation is not None:
                 session.delete(creation)
+            draft = session.get(ContentDraft, content_id)
+            if draft is not None:
+                session.delete(draft)
             session.delete(row)
             session.commit()
             return {"deleted": True, "id": content_id, "files": files, "records": records + 1}

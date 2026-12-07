@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "id": "draft.spark",
+  "version": "1.0.1",
+  "name": "草稿闪光点",
+  "description": "把被标成草稿的内容读成选题：找出真正值得继续做的闪光点，并给出一份可以直接开写的初稿骨架（标题、钩子、大纲、开头）。",
+  "system_prompt": "prompt.md",
+  "user_prompt": "request.md",
+  "model": "",
+  "temperature": 0.6,
+  "max_tokens": 3000,
+  "max_chars": 8000,
+  "timeout_seconds": 600,
+  "enabled": true,
+  "allowed_callers": [
+    "workflow",
+    "owner_api"
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "max_chars": {
+        "type": "integer",
+        "minimum": 1000,
+        "maximum": 30000,
+        "default": 8000
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 300
+      },
+      "source_url": {
+        "type": "string",
+        "maxLength": 1000
+      }
+    },
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "summary",
+      "sparks",
+      "creation",
+      "model",
+      "char_count"
+    ],
+    "properties": {
+      "summary": {
+        "type": "string"
+      },
+      "sparks": {
+        "type": "array",
+        "maxItems": 5,
+        "items": {
+          "type": "object",
+          "required": [
+            "point",
+            "evidence",
+            "why_worth",
+            "angle"
+          ],
+          "properties": {
+            "point": {
+              "type": "string"
+            },
+            "evidence": {
+              "type": "string"
+            },
+            "why_worth": {
+              "type": "string"
+            },
+            "angle": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "creation": {
+        "type": "object",
+        "required": [
+          "title",
+          "hook",
+          "outline",
+          "opening"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "hook": {
+            "type": "string"
+          },
+          "outline": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "required": [
+                "section",
+                "purpose"
+              ],
+              "properties": {
+                "section": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "opening": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "model": {
+        "type": "string"
+      },
+      "char_count": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "additionalProperties": false
+  }
+}

@@ -1,8 +1,8 @@
 import asyncio
-import os
 import logging
+import os
 from time import monotonic
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
 from sqlalchemy import select
@@ -59,7 +59,7 @@ class ModelGateway:
             providers = self.providers
             observed = await asyncio.gather(*(self._inspect(provider) for provider in providers.values()))
             if revision == self.revision:
-                self.observations = dict(zip(providers, observed))
+                self.observations = dict(zip(providers, observed, strict=True))
                 self.refreshed_at = monotonic()
 
     async def _inspect(self, provider: Provider) -> dict:
@@ -150,7 +150,7 @@ class ModelGateway:
         if probe and operation == "chat" and provider.base_url == "https://api.deepseek.com/v1":
             request_body["thinking"] = {"type": "disabled"}
         try:
-            options = {"timeout": httpx.Timeout(timeout, connect=4)} if timeout else {}
+            options: dict[str, Any] = {"timeout": httpx.Timeout(timeout, connect=4)} if timeout else {}
             response = await self.client.post(f"{provider.base_url}/{ENDPOINTS[operation]}",
                                               headers=provider.headers(), json=request_body, **options)
             check_response(response)

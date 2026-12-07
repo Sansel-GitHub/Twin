@@ -5,3 +5,27 @@ requires-python = ">=3.10"
 
 [tool.pytest.ini_options]
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+extend-exclude = [".venv", "data", "logs", ".pytest_cache", ".ruff_cache"]
+
+[tool.ruff.lint]
+# 只开"错误与死代码"：未定义名、未用导入/变量、可疑 bug、导入顺序。
+# 不做行宽与排版检查，风格统一应当由一次独立的 ruff format 决定，而不是混在功能改动里。
+select = ["E4", "E7", "E9", "F", "B", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+# FastAPI 的依赖与请求体只能写成参数默认值，B008 在这里是误报。
+"twin/api/*.py" = ["B008"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["twin"]
+# 第三方包大多没有类型提示；先按可用性优先，不做 per-module stub 化。
+ignore_missing_imports = true
+# 未注解的函数体也检查：存量只差 1 处，收紧成本很低。
+check_untyped_defs = true
+warn_redundant_casts = true
+show_error_codes = true

@@ -9,7 +9,7 @@ import pytest
 import uvicorn
 
 from twin.content import MCP_TRANSCRIBE_TASK
-from twin.models import ContentRecord, Task
+from twin.models import ContentDraft, ContentRecord, Task
 
 CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
@@ -62,6 +62,18 @@ def seeded_app(settings, monkeypatch):
             text_path=str(path), preview="这是一条用来验证内容管理按钮的测试内容。",
             char_count=20,
         ))
+        session.add(ContentDraft(
+            content_id=task_id, status="succeeded", attempts=1,
+            skill_id="draft.spark", skill_version="1.0.0",
+            output_json=json.dumps({
+                "summary": "这条草稿值得讲的是那个具体代价。",
+                "sparks": [{"point": "先给账单", "evidence": "投一万卖一万",
+                            "why_worth": "数字撑起反常识", "angle": "把账摊开讲"}],
+                "creation": {"title": "投一万卖一万", "hook": "我投了一万，收回一万。",
+                             "outline": [{"section": "先给账单", "purpose": "抓人"}],
+                             "opening": "我投了一万块广告，收回一万。"},
+            }, ensure_ascii=False),
+        ))
         session.commit()
     return app
 
@@ -89,6 +101,9 @@ def test_content_page_renders_collection_buttons(seeded_app, tmp_path):
         assert "UI 测试内容" in dom
         assert 'title="加入我的创作">☆ 我的创作</button>' in dom
         assert 'title="加入草稿灵感">☆ 草稿灵感</button>' in dom
+        assert "草稿闪光点" in dom
+        assert "先给账单" in dom
+        assert "完整初稿" in dom
     finally:
         server.should_exit = True
         thread.join(timeout=5)

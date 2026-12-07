@@ -1,0 +1,4 @@
+-r requirements.txt
+# 固定版本：ruff 的默认规则集与 mypy 的推断都会随版本变化，升级时单独处理并跑全量测试。
+ruff==0.17.6
+mypy==2.4.1

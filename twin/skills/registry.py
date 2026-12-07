@@ -11,7 +11,6 @@ Skill 只描述“怎么判断”，不包含模型调用；执行由 SkillServi
 """
 
 import hashlib
-import json
 import re
 from dataclasses import dataclass
 from pathlib import Path

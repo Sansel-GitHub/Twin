@@ -3,19 +3,31 @@ import fcntl
 import json
 import logging
 import os
+import time
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, Optional
 from uuid import NAMESPACE_URL, uuid5
 
 import httpx
 from sqlalchemy import select, update
 
-from twin.feishu.client import FeishuClient, FeishuError, MAX_RECORDING_BYTES
-from twin.content import MCP_TRANSCRIBE_TASK, link_title
+from twin.content import MCP_TRANSCRIBE_TASK, ContentNotFound, link_title
+from twin.feishu.client import MAX_RECORDING_BYTES, FeishuClient, FeishuError
+from twin.feishu.inbox import (
+    CHAT_RESET_TASK,
+    CHAT_TASK,
+    IMAGE_TASK,
+    LINK_TASK,
+    PUBLISH_TASK,
+    RECORDING_TASK,
+    TAG_TASK,
+    TEXT_TASK,
+)
 from twin.ingest import IngestError
-from twin.feishu.inbox import CHAT_RESET_TASK, CHAT_TASK, IMAGE_TASK, LINK_TASK, RECORDING_TASK
 from twin.models import Task
+from twin.publish import PublishError
 from twin.tools.registry import ToolError, ToolNotFound
 from twin.tools.service import ToolService
 
@@ -33,13 +45,20 @@ class RecordingWorkflow:
                  "• 发视频链接（B站/YouTube/抖音）→ 下载并转写\n"
                  "• 发录音/音频文件 → 转写\n"
                  "• /新对话 或 新对话 → 清空上下文，重新开始\n"
-                 "• #记 内容 → 存成语料（只入库，不回复）\n"
+                 "• /草稿 → 把最近一条标成草稿灵感，自动拆闪光点、出初稿\n"
+                 "• /草稿 一段文字 → 这段文字直接存成内容并标成草稿灵感\n"
+                 "• /原创 → 把最近一条标成我的创作\n"
+                 "• 链接后面加 /草稿 或 /原创 → 转写完成后自动打标\n"
+                 "• /文档 → 把最近一条草稿初稿发布成云文档，回你链接\n"
                  "• /帮助 → 再看这份说明")
 
     def __init__(self, data_dir: Path, tools: ToolService, client: FeishuClient):
         self.gateway = None
         self.mcp = None
         self.ingest = None
+        self.collections: Optional[Any] = None
+        self.content: Optional[Any] = None
+        self.publish: Optional[Any] = None
         self.mcp_server = os.getenv("TWIN_TRANSCRIBE_SERVER", "infomcp")
         self.chat_model = "qwen3-4b-instruct-2507"
         self.lock_path = data_dir / ".feishu-recordings.lock"
@@ -61,7 +80,7 @@ class RecordingWorkflow:
                 yield
                 return
             with self.sessions() as session:
-                session.execute(update(Task).where(Task.type.in_((RECORDING_TASK, LINK_TASK, IMAGE_TASK, CHAT_TASK, CHAT_RESET_TASK)),
+                session.execute(update(Task).where(Task.type.in_((RECORDING_TASK, LINK_TASK, IMAGE_TASK, CHAT_TASK, CHAT_RESET_TASK, TAG_TASK, TEXT_TASK, PUBLISH_TASK)),
                                                    Task.status == "running").values(status="retrying"))
                 session.execute(update(Task).where(Task.type == MCP_TRANSCRIBE_TASK,
                                                    Task.status == "running").values(
@@ -76,14 +95,14 @@ class RecordingWorkflow:
                     await loop
 
     async def _serve(self) -> None:
-        active = set()
+        active: set[asyncio.Task] = set()
         try:
             while True:
                 active = {job for job in active if not job.done()}
                 if len(active) < ACTIVE_LIMIT:
                     with self.sessions() as session:
                         queued = session.scalars(select(Task).where(
-                            Task.type.in_((RECORDING_TASK, LINK_TASK, IMAGE_TASK, CHAT_TASK, CHAT_RESET_TASK)), Task.status.in_(("queued", "retrying")),
+                            Task.type.in_((RECORDING_TASK, LINK_TASK, IMAGE_TASK, CHAT_TASK, CHAT_RESET_TASK, TAG_TASK, TEXT_TASK, PUBLISH_TASK)), Task.status.in_(("queued", "retrying")),
                         ).order_by(Task.created_at, Task.id).limit(ACTIVE_LIMIT - len(active))).all()
                         for task in queued:
                             await self.tasks.transition(session, task, "running")
@@ -140,6 +159,18 @@ class RecordingWorkflow:
             await self._chat(task, info)
             return
 
+        if task.type == TAG_TASK:
+            await self._tag(task, info)
+            return
+
+        if task.type == TEXT_TASK:
+            await self._store_text(task, info)
+            return
+
+        if task.type == PUBLISH_TASK:
+            await self._publish(task, info)
+            return
+
         is_link = task.type == LINK_TASK
         is_image = task.type == IMAGE_TASK
         if task.stage == "acknowledge":
@@ -171,8 +202,10 @@ class RecordingWorkflow:
 
         if is_image and task.stage == "reply_image":
             text = self.tools.artifacts.path(data["ocr_artifacts"]["text"]).read_text(encoding="utf-8").strip()
+            note = await self._apply_tags(task, info, data)
+            reply = (text or "没有识别到文字。")[:3000]
             await self.client.reply(message_id, reply_uuid(task.id, "ocr"), "text",
-                                    {"text": (text or "没有识别到文字。")[:3000]})
+                                    {"text": f"{reply}\n\n{note}" if note else reply})
             with self.sessions() as session:
                 current = session.get(Task, task.id)
                 await self.tasks.transition(session, current, "succeeded", stage="done", output=data)
@@ -212,9 +245,123 @@ class RecordingWorkflow:
 
         if task.stage == "reply":
             await self.client.reply(message_id, reply_uuid(task.id, "transcript"), "file", {"file_key": data["reply_file_key"]})
+            note = await self._apply_tags(task, info, data)
+            if note:
+                await self.client.reply(message_id, reply_uuid(task.id, "tagged"), "text", {"text": note})
             with self.sessions() as session:
                 current = session.get(Task, task.id)
                 await self.tasks.transition(session, current, "succeeded", stage="done", output=data)
+
+    def _ingest_state(self) -> tuple:
+        """(还有内容在转写, 刚刚转写完)。打标要避开这两个时刻，否则会标到上一条。"""
+        ingest_types = (LINK_TASK, RECORDING_TASK, IMAGE_TASK)
+        with self.sessions() as session:
+            pending = session.scalars(
+                select(Task).where(Task.type.in_(ingest_types),
+                                   Task.status.in_(("queued", "running", "retrying")))
+            ).first()
+            if pending is not None:
+                return True, False
+            recent = session.scalars(
+                select(Task).where(Task.type.in_(ingest_types), Task.status == "succeeded")
+                .order_by(Task.updated_at.desc()).limit(1)
+            ).first()
+            if recent is not None:
+                age = datetime.now(timezone.utc).replace(tzinfo=None) - recent.updated_at
+                return False, age.total_seconds() < 10
+        return False, False
+
+    async def _publish(self, task: Task, info: dict) -> None:
+        if self.publish is None:
+            text = "发布功能没有启用。"
+        else:
+            try:
+                published = await self.publish.publish_latest()
+                text = f"已发布：{published['title']}\n{published['url']}"
+            except PublishError as exc:
+                text = str(exc)
+        await self.client.reply(info["message_id"], reply_uuid(task.id, "published"), "text", {"text": text})
+        with self.sessions() as session:
+            current = session.get(Task, task.id)
+            await self.tasks.transition(session, current, "succeeded", stage="done", output={})
+
+    async def _store_text(self, task: Task, info: dict) -> None:
+        keys = info.get("tags") or []
+        if self.content is None:
+            text = "文字入库功能没有启用。"
+        else:
+            item = self.content.add_text(info.get("text") or "")
+            lines = [f"已存成内容：{item['title'][:60]}"]
+            if self.collections is not None:
+                for key in keys:
+                    self.collections.add(item["id"], key)
+                if "draft" in keys:
+                    lines.append("已标成「草稿灵感」，正在拆解闪光点，稍后可在内容页看初稿。")
+                if "creation" in keys:
+                    lines.append("已标成「我的创作」。")
+            text = "\n".join(lines)
+        await self.client.reply(info["message_id"], reply_uuid(task.id, "stored"), "text", {"text": text})
+        with self.sessions() as session:
+            current = session.get(Task, task.id)
+            await self.tasks.transition(session, current, "succeeded", stage="done", output={})
+
+    async def _tag(self, task: Task, info: dict) -> None:
+        keys = info.get("keys") or []
+        lines = []
+        if self.collections is None:
+            await self.client.reply(info["message_id"], reply_uuid(task.id, "tag"), "text",
+                                    {"text": "打标功能没有启用。"})
+            with self.sessions() as session:
+                current = session.get(Task, task.id)
+                await self.tasks.transition(session, current, "succeeded", stage="done", output={})
+            return
+        busy, just_finished = self._ingest_state()
+        if busy:
+            await self.client.reply(info["message_id"], reply_uuid(task.id, "tag-busy"), "text",
+                                    {"text": "还有内容在转写，等逐字稿回来后再发一次 /草稿 或 /原创。"})
+            with self.sessions() as session:
+                current = session.get(Task, task.id)
+                await self.tasks.transition(session, current, "succeeded", stage="done", output={})
+            return
+        if just_finished:
+            # 内容记录由内容服务异步发现，等一拍再标，避免标到上一条。
+            await asyncio.sleep(2)
+        for key in keys:
+            try:
+                item = self.collections.tag_latest(key)
+            except ContentNotFound:
+                lines.append("还没有可打标的内容。先发一段录音、图片或链接，再发 /草稿 或 /原创。")
+                break
+            lines.append(self._tag_line(key, item.get("title") or "未命名内容"))
+        text = "\n".join(lines) or "没有识别到要打的标签。"
+        await self.client.reply(info["message_id"], reply_uuid(task.id, "tag"), "text", {"text": text})
+        with self.sessions() as session:
+            current = session.get(Task, task.id)
+            await self.tasks.transition(session, current, "succeeded", stage="done", output={"keys": keys})
+
+    async def _apply_tags(self, task: Task, info: dict, data: dict) -> str:
+        """转写完等内容入库后自动打标；返回一句给用户看的确认，失败也要说清楚。"""
+        keys = info.get("tags") or []
+        content_id = data.get("tool_task_id")
+        if not keys or self.collections is None or not content_id:
+            return ""
+        deadline = time.monotonic() + 20
+        while True:
+            try:
+                for key in keys:
+                    self.collections.add(content_id, key)
+                break
+            except ContentNotFound:
+                if time.monotonic() >= deadline:
+                    return "内容已入库，但自动打标超时；可在内容页手动打标。"
+                await asyncio.sleep(0.5)
+        return "\n".join(self._tag_line(key, "本条内容") for key in keys)
+
+    @staticmethod
+    def _tag_line(key: str, title: str) -> str:
+        if key == "draft":
+            return f"已标成「草稿灵感」：{title}\n正在拆解闪光点，稍后可在内容页看初稿。"
+        return f"已标成「我的创作」：{title}"
 
     def _checkpoint(self, task: Task, stage: str, data: dict) -> None:
         payload = json.dumps(data, ensure_ascii=False)

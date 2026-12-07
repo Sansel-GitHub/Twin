@@ -8,14 +8,18 @@
 - 管理页的 HTTP 请求走 `Admin.request` / `requestJSON` / `requestText` / `requestAny`；只有 `chat.html` 的 SSE 流与附件上传可以直接 `fetch`。
 - 新增静态资源不需要新路由：`/static/{name}` 统一提供 `twin/static/` 下的文件。
 - 失败必须可见：错误信息展示响应体里的 `detail`，缺失时用 `HTTP <状态码>`，不要吞掉。
+- Python 必须过 `ruff check`（E/F/B/I：未定义名、未用导入或变量、可疑 bug、导入顺序；配置在 `pyproject.toml`）。不用 `# noqa` 消音，除非那一行写明为什么是误报。
+- Python 还必须过 `mypy`（配置在 `pyproject.toml`，只检查 `twin/`）。ORM 模型用 `Mapped[T] = mapped_column(...)` 声明类型；新增字段照这个写，别再退回裸 `Column(...)`。
 
 检查入口：
 
 ```shell
-python scripts/check_conventions.py   # 注释形态、共享脚本、请求实现唯一性
-node --test tests/js/admin.test.cjs   # 共享前端行为
-pytest -q                             # 上面两项也包含在内，平时只跑这一条
+pytest -q                             # 唯一入口：ruff、mypy、约定检查、前端行为测试都在里面
+python scripts/check_conventions.py   # 只想看约定问题时单独跑
+node --test tests/js/admin.test.cjs   # 只想看共享前端行为时单独跑
 ```
+
+首次装依赖（含 lint 工具）：`pip install -r requirements-dev.txt`。
 
 推送门禁：`git config core.hooksPath .githooks` 装一次，之后 `git push` 先跑 `pytest -q`，失败即拦下。`auto:` 开头的自动保存提交不拦。
 <!-- conventions:end -->

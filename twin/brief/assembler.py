@@ -13,14 +13,11 @@ Twin 不写稿，它装配上下文。这份简报是 Twin 的核心产物：
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
-from uuid import NAMESPACE_URL, uuid5
 
 from twin.brief.cards import constraints, ensure_seed_cards, pick_card
 from twin.brief.profile import load_profile

@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 from twin.db import get_session
 from twin.feishu.inbox import RECORDING_TASK
 from twin.models import Task
-from twin.tasks import InvalidTransition
 from twin.skills.service import SKILL_TASK_TYPE
+from twin.tasks import InvalidTransition
 from twin.tools.service import TOOL_TASK_TYPE
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
@@ -101,5 +101,5 @@ async def transition(
             error=body.error,
         )
     except InvalidTransition as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return serialize(task)

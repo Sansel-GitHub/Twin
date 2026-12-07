@@ -101,8 +101,8 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 
 def cmd_stats(args: argparse.Namespace) -> int:
-    settings = _settings(args)
-    session_factory = db_module.SessionLocal
+    _settings(args)  # 只为了初始化数据库与目录
+    session_factory = db_module.new_session  # 已校验非 None；调用方按工厂使用
     with session_factory() as session:
         rows = session.execute(
             select(Item.namespace, Item.kind, func.count(func.distinct(Item.id)),

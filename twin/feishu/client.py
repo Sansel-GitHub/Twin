@@ -95,6 +95,16 @@ class FeishuClient:
             raise FeishuError("Feishu returned no uploaded file key")
         return key
 
+    async def send_text(self, open_id: str, text: str) -> None:
+        """主动私聊：自动发布这类没有"被回复消息"的场景用。"""
+        response = await self.http.post(
+            f"{API}/im/v1/messages", headers=await self.headers(),
+            params={"receive_id_type": "open_id"},
+            json={"receive_id": open_id, "msg_type": "text",
+                  "content": json.dumps({"text": text}, ensure_ascii=False)},
+        )
+        response_data(response, "Feishu message send")
+
     async def reply(self, message_id: str, uuid: str, kind: str, content: dict) -> None:
         response = await self.http.post(f"{API}/im/v1/messages/{message_id}/reply", headers=await self.headers(), json={
             "uuid": uuid, "msg_type": kind, "content": json.dumps(content, ensure_ascii=False),

@@ -69,13 +69,13 @@ def chunk_text(
     if not units:
         return []
 
-    chunks = []
-    current = []
+    chunks: list[str] = []
+    current: list[str] = []
     current_len = 0
     for unit in units:
         if current and current_len + len(unit) > max_chars and current_len >= min_chars:
             chunks.append("".join(current).strip())
-            tail = []
+            tail: list[str] = []
             tail_len = 0
             for previous in reversed(current):
                 if tail_len + len(previous) > overlap:

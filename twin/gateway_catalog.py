@@ -61,7 +61,8 @@ class GatewayCatalog:
 
     def snapshot(self) -> tuple[dict[str, Provider], dict[str, Model]]:
         saved = self._read()
-        providers, models = (dict(items) for items in self.defaults)
+        providers: dict[str, Provider] = dict(self.defaults[0])
+        models: dict[str, Model] = dict(self.defaults[1])
         for key, fields in saved["providers"].items():
             original = providers.get(key, Provider(key, key, ""))
             if fields["base_url"] != original.base_url:

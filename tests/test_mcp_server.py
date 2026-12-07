@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.asyncio
 async def test_twin_mcp_server_lists_its_tools():
-    mcp = pytest.importorskip("mcp")
+    pytest.importorskip("mcp")
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 

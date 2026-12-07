@@ -6,7 +6,7 @@
 import logging
 import os
 import sys
-from typing import Optional
+from typing import Any, Optional
 from urllib.parse import quote
 
 import httpx
@@ -139,7 +139,7 @@ def build():
     @mcp.tool()
     def task_list(status: str = "", limit: int = 20) -> list:
         """列出 Twin 最近任务，可按 queued/running/succeeded/failed 过滤。"""
-        params = {"limit": max(1, min(limit, 200))}
+        params: dict[str, Any] = {"limit": max(1, min(limit, 200))}
         if status:
             params["status"] = status
         data = _request("GET", "/api/tasks", params=params)

@@ -85,8 +85,8 @@ def cmd_brief(args) -> int:
 
 
 def cmd_cards(args) -> int:
-    settings = _settings(args)
-    with db_module.SessionLocal() as session:
+    _settings(args)  # 只为了初始化数据库与目录
+    with db_module.new_session() as session:
         ensure_seed_cards(session)
         rows = session.scalars(select(StructureCard)).all()
         print()

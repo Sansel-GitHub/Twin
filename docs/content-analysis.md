@@ -34,6 +34,66 @@ Web 对话链接 ────────┘                              │
 - 逐字稿仍是工具产物，存在 `data/tools/artifacts/results/<任务ID>/<尝试>/<槽位>/`，
   页面的「打开文件夹」指向的就是这里。分析结果同时写成对应 `skill.run` 任务目录下的 `analysis.json`。
 
+## 草稿灵感：从「收着」到「能开写」
+
+「草稿灵感」不是另一个页面，而是同一条内容上的第二个判断方法。打上这个标签后，
+`draft.spark` Skill 会自动跑一次：先找出草稿里真正值得继续做的闪光点，再给出一份
+可以直接开写的初稿骨架（标题、钩子、大纲、开头）。
+
+```txt
+打上「草稿灵感」标签
+        │  CollectionService 标签变化回调
+        ▼
+ DraftService 入队（同版本不重复入队）
+        ▼
+ draft.spark Skill（workflow 调用方，读同一份文字产物）
+        ▼
+ content_drafts 表 → 内容页「草稿闪光点」区块 →「完整初稿」弹窗
+```
+
+- 触发只有一个入口：`CollectionService` 的标签变化回调。HTTP、MCP、Skill 打标都会经过它，不需要各自记得触发。
+- 纯文字草稿走 `ContentService.add_text()`：写成普通产物并直接建内容行（没有 MCP 任务，所以不经 sync 发现），`analysis_status` 仍是 pending，流量分析照常排队。
+- 结果单独存 `content_drafts`（一条内容一行），不往 `content_records` 再加一组 `analysis_*` 列：两套判断方法各自有自己的状态、版本和重试节奏。
+- 移出「草稿灵感」不会删除已有拆解；重新加入也不会重复消耗模型（版本没变时）。要重跑用 `POST /api/content/<内容ID>/draft/analyze` 或页面上的「重试拆草稿」。
+- `draft.spark` 改提示词后要把 `skill.json` 的 `version` 提一档。版本变化后，同一条内容再次打标才会自动重跑，旧结果不会被静默覆盖。
+- 内容删除时，`content_drafts` 行与对应的 `skill.run` 任务一起删掉。
+
+读取接口：
+
+```bash
+curl -s localhost:2345/api/drafts                       # 一次取全部，内容页用这个
+curl -s localhost:2345/api/content/<内容ID>/draft        # 单条
+curl -s -X POST localhost:2345/api/content/<内容ID>/draft/analyze
+```
+
+## 发布初稿：文档系统是可替换的一层
+
+草稿拆解完成后可以发布成一份文档，但不把飞书写死在流程里：
+
+```text
+DraftService（content_drafts）
+        │  render_draft()：初稿 → Markdown
+        ▼
+PublishService（调用方只认识 Publisher）
+        ├─ FeishuDocsPublisher  → 飞书云文档，回 https://feishu.cn/docx/<id>
+        └─ LocalPublisher       → data/exports/<时间>-<标题>.md
+```
+
+- 选哪个由 `TWIN_PUBLISH_TARGET` 决定：`feishu_docs` / `local`；留空时能配飞书就飞书，否则本地导出。
+- 飞书实现需要应用具备 `docx:document:create`、`docx:document`、`drive:drive` 权限。`FEISHU_DOC_FOLDER_TOKEN` 可选：
+  填了就把文档建进那个文件夹；留空则建在应用云空间，建完自动把 `full_access` 授给 `FEISHU_OWNER_OPEN_ID`，你在「与我共享」里能看到。
+- 换自有内容系统时，只需要新增一个实现 `Publisher` 协议的类，并在 `build_publisher()` 里加一条分支；`DraftService`、飞书命令和 HTTP 接口都不用改。
+- 状态自检：`GET /api/publish/status` 返回当前 provider、是否可用、缺什么配置。
+
+调用方式：
+
+```bash
+curl -s localhost:2345/api/publish/status
+curl -s -X POST localhost:2345/api/content/<内容ID>/publish
+```
+
+飞书里发 `/文档` 等价于发布最近一条已拆解完成的草稿。
+
 ## Skill 与工具的区别
 
 以前流量分析是一个本地工具 `content.analyze`：判断标准、模型调用、JSON 解析和任务执行都写在

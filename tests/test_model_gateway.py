@@ -5,7 +5,6 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-
 from test_tools import wait_for_task
 
 OWNER = {"Authorization": "Bearer gateway-test"}

@@ -91,7 +91,7 @@ def _default(schema: Dict[str, Any]):
     return _coerce(None, schema)
 
 
-def _coerce(value, schema: Dict[str, Any]):
+def _coerce(value: Any, schema: Dict[str, Any]):
     """把模型常见的松散输出收进 schema 允许的形状。
 
     不是语义改写：只做类型收拢、去多余字段、截断数组/字符串和补必填空值。
@@ -115,21 +115,22 @@ def _coerce(value, schema: Dict[str, Any]):
 
     if kind == "array":
         item_schema = schema.get("items") or {}
-        if value is None:
-            value = []
-        elif isinstance(value, str):
-            value = [value]
-        elif not isinstance(value, list):
-            value = [value]
-        result = [_coerce(item, item_schema) for item in value]
+        items: Any = value
+        if items is None:
+            items = []
+        elif isinstance(items, str):
+            items = [items]
+        elif not isinstance(items, list):
+            items = [items]
+        coerced = [_coerce(item, item_schema) for item in items]
         maximum = schema.get("maxItems")
         if isinstance(maximum, int):
-            result = result[:maximum]
-        return result
+            coerced = coerced[:maximum]
+        return coerced
 
     if kind == "integer":
         if isinstance(value, bool):
-            number = 0
+            number: int | float = 0
         elif isinstance(value, int):
             number = value
         elif isinstance(value, float):

@@ -7,7 +7,7 @@ import json
 import os
 import re
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator
+from typing import Any, AsyncIterator, List
 
 try:
     from mcp import ClientSession, StdioServerParameters
@@ -15,10 +15,11 @@ try:
     from mcp.client.streamable_http import streamable_http_client
     MCP_AVAILABLE = True
 except ModuleNotFoundError:  # 管理页仍可打开，连接时再给出安装提示
-    ClientSession = None
-    StdioServerParameters = None
-    stdio_client = None
-    streamable_http_client = None
+    # 可选依赖：未安装时保留 None，连接时再由 MCP_AVAILABLE 给出安装提示。
+    ClientSession = None  # type: ignore[assignment,misc]
+    StdioServerParameters = None  # type: ignore[assignment,misc]
+    stdio_client = None  # type: ignore[assignment]
+    streamable_http_client = None  # type: ignore[assignment]
     MCP_AVAILABLE = False
 from sqlalchemy import select
 
@@ -40,7 +41,7 @@ class McpServerService:
     def __init__(self, session_factory):
         self.sessions = session_factory
 
-    def list(self) -> list[dict]:
+    def list(self) -> List[dict]:
         with self.sessions() as session:
             rows = session.scalars(select(MCPServer).order_by(MCPServer.created_at)).all()
             return [self.serialize(row) for row in rows]
@@ -215,7 +216,7 @@ class McpServerService:
                 yield session
 
     def _mark(self, server_id: str, status: str, error: str | None = None,
-              tools: list[dict] | None = None) -> None:
+              tools: List[dict] | None = None) -> None:
         with self.sessions() as session:
             row = self._row(session, server_id)
             row.status = status
@@ -262,7 +263,7 @@ class McpServerService:
             "result": self._result_payload(result),
         }
 
-    async def _list_tools(self, config: dict) -> list[dict]:
+    async def _list_tools(self, config: dict) -> List[dict]:
         async with self._session(config) as client:
             result = await client.list_tools()
         tools = []

@@ -20,6 +20,8 @@ TOOL_ENV = {
 
 
 async def read_stdout(process: asyncio.subprocess.Process) -> bytes:
+    if process.stdout is None:
+        raise ToolError("tool stdout 没有接通管道")
     try:
         await process.stdout.readexactly(MAX_JSON_BYTES + 1)
     except asyncio.IncompleteReadError as exc:

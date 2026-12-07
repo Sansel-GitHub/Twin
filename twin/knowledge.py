@@ -1,7 +1,7 @@
 import logging
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
@@ -93,7 +93,7 @@ class KnowledgeStore:
                 collection_name=collection, query=vector, limit=limit
             ).points
         else:  # 旧版 qdrant-client
-            points = self.client.search(
+            points = cast(Any, self.client).search(
                 collection_name=collection, query_vector=vector, limit=limit
             )
         return [

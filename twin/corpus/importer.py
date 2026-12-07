@@ -18,15 +18,15 @@ import logging
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
+from uuid import UUID
 
 from qdrant_client.models import PointIdsList, PointStruct
 from sqlalchemy import delete, select
 
 from twin import db as db_module
 from twin.config import Settings
-from twin.corpus.text import (char_count, chunk_by_heading, chunk_text,
-                              clean_markdown, embed_input)
+from twin.corpus.text import char_count, chunk_by_heading, chunk_text, clean_markdown, embed_input
 from twin.gateway import GatewayClient
 from twin.knowledge import NAMESPACES, KnowledgeStore
 from twin.models import Chunk, Item
@@ -213,7 +213,7 @@ class CorpusImporter:
                 select(Item).where(Item.source_url.startswith(prefix))
             ).all()
             for item in items:
-                point_ids = [row.point_id for row in session.scalars(
+                point_ids: list[int | str | UUID] = [row.point_id for row in session.scalars(
                     select(Chunk).where(Chunk.item_id == item.id)
                 ).all() if row.point_id]
                 if point_ids:
@@ -268,8 +268,8 @@ class CorpusImporter:
             session.flush()
 
             rows = []
-            for ordinal, (chunk, vector, point_id) in enumerate(
-                zip(plan.chunks, vectors, point_ids)
+            for ordinal, (chunk, _vector, point_id) in enumerate(
+                zip(plan.chunks, vectors, point_ids, strict=True)
             ):
                 rows.append(Chunk(
                     item_id=item.id,
@@ -301,7 +301,7 @@ class CorpusImporter:
                     },
                 )
                 for ordinal, (chunk, vector, point_id) in enumerate(
-                    zip(plan.chunks, vectors, point_ids)
+                    zip(plan.chunks, vectors, point_ids, strict=True)
                 )
             ],
         )

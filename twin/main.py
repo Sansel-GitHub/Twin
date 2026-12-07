@@ -8,35 +8,37 @@ from sqlalchemy import select
 
 from twin import __version__, db
 from twin.api import admin as admin_api
-from twin.api import content as content_api
 from twin.api import chat as chat_api
 from twin.api import collections as collections_api
+from twin.api import content as content_api
 from twin.api import creation as creation_api
 from twin.api import events as events_api
-from twin.api import feishu, health
 from twin.api import features as features_api
+from twin.api import feishu, health
 from twin.api import gateway as gateway_api
 from twin.api import mcp as mcp_api
 from twin.api import routes as routes_api
 from twin.api import skills as skills_api
 from twin.api import tasks as tasks_api
 from twin.api import tools as tools_api
-from twin.config import Settings
 from twin.chat import ChatService
 from twin.chat_media import ChatMediaService
 from twin.collection_service import CollectionService
+from twin.config import Settings
 from twin.content import ContentService
 from twin.creation import CreationService
+from twin.drafts import DraftService
 from twin.events import EventBus
 from twin.features import DEFAULT_FEATURES
 from twin.feishu.client import FeishuClient
 from twin.feishu.workflow import RecordingWorkflow
-from twin.ingest import ContentIngestService
 from twin.gateway import GatewayClient
+from twin.ingest import ContentIngestService
 from twin.knowledge import KnowledgeStore
 from twin.mcp_client import McpServerService
 from twin.model_gateway import ModelGateway
 from twin.models import ModelRoute
+from twin.publish import AutoPublisher, FeishuNotifier, PublishService, build_publisher
 from twin.skills.runner import SkillRunner
 from twin.skills.service import SkillService
 from twin.tasks import TaskService
@@ -54,7 +56,7 @@ def _model_pool(settings: Settings):
 
 def _seed_routes(settings: Settings) -> None:
     pool = _model_pool(settings)
-    session = db.SessionLocal()
+    session = db.new_session()
     try:
         for task_type, (_, _, key) in DEFAULT_FEATURES.items():
             exists = session.execute(
@@ -87,7 +89,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 logger.warning("qdrant init failed: %s", exc)
         try:
             async with (app.state.tools.worker(), app.state.recordings.worker(),
-                        app.state.skills.worker(), app.state.content.worker()):
+                        app.state.skills.worker(), app.state.content.worker(),
+                        app.state.drafts.worker()):
                 yield
         finally:
             app.state.knowledge.close()
@@ -121,7 +124,21 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         app.state.tools.artifacts, settings.data_dir,
     )
     app.state.content = ContentService(app.state.tools, settings.data_dir, app.state.skills)
-    app.state.collections = CollectionService(db.SessionLocal, app.state.content)
+    app.state.drafts = DraftService(db.SessionLocal, app.state.skills, settings.data_dir)
+    app.state.collections = CollectionService(db.SessionLocal, app.state.content,
+                                              on_tags_changed=app.state.drafts.on_tags_changed)
+    app.state.recordings.collections = app.state.collections
+    app.state.recordings.content = app.state.content
+    app.state.publish = PublishService(
+        app.state.drafts, app.state.content,
+        build_publisher(settings, app.state.recordings.client),
+    )
+    app.state.recordings.publish = app.state.publish
+    app.state.drafts.on_ready = AutoPublisher(
+        app.state.publish,
+        FeishuNotifier(app.state.recordings.client, settings.feishu_owner_open_id),
+        enabled=settings.draft_autopublish,
+    ).on_draft_ready
     app.state.creation = CreationService(db.SessionLocal, app.state.content, app.state.collections)
     app.state.chat_media = ChatMediaService(db.SessionLocal, app.state.tools.artifacts,
                                             app.state.ingest)

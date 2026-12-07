@@ -29,6 +29,9 @@ class Settings:
     feishu_verification_token: str = ""
     tools_token: str = ""
     feishu_owner_open_id: str = ""
+    feishu_doc_folder_token: str = ""
+    publish_target: str = ""
+    draft_autopublish: bool = True
     gateway_mode: str = ""
     local_model_base_url: str = "http://127.0.0.1:11434/v1"
     local_model_api_key: str = ""
@@ -77,6 +80,10 @@ class Settings:
             feishu_verification_token=os.getenv("FEISHU_VERIFICATION_TOKEN", ""),
             tools_token=os.getenv("TWIN_TOOLS_TOKEN", ""),
             feishu_owner_open_id=os.getenv("FEISHU_OWNER_OPEN_ID", ""),
+            feishu_doc_folder_token=os.getenv("FEISHU_DOC_FOLDER_TOKEN", ""),
+            publish_target=os.getenv("TWIN_PUBLISH_TARGET", ""),
+            draft_autopublish=os.getenv("TWIN_DRAFT_AUTOPUBLISH", "1").lower()
+            not in ("0", "false", "no"),
             gateway_mode=os.getenv("TWIN_GATEWAY_MODE", ""),
             local_model_base_url=os.getenv("TWIN_LOCAL_MODEL_BASE_URL", "http://127.0.0.1:11434/v1"),
             local_model_api_key=os.getenv("TWIN_LOCAL_MODEL_API_KEY", ""),

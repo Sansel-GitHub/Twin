@@ -64,7 +64,7 @@ class ArtifactStore:
             return {}
         if len(files) > 16:
             raise ToolError("too many output artifacts")
-        paths = {}
+        paths: Dict[str, Path] = {}
         size = 0
         for slot, relative in files.items():
             if not SLOT.fullmatch(slot) or not isinstance(relative, str):

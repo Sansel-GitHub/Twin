@@ -69,6 +69,8 @@
     .chip { border: 1px dashed var(--line); border-radius: 6px; padding: 2px 7px; color: var(--muted); font-size: 12px; }
     .analysis-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 9px; }
     .analysis-foot .meta { margin: 0; font-size: 12px; }
+    .draft-block { margin-top: 11px; padding-top: 9px; border-top: 1px solid var(--line); }
+    .draft-block .verdict { color: var(--green); }
     .state { display: flex; align-items: center; gap: 8px; color: var(--muted); }
     .state.failed { color: var(--warn); }
     .spinner { width: 13px; height: 13px; border: 2px solid var(--line); border-top-color: var(--green); border-radius: 50%; animation: spin .8s linear infinite; }
@@ -215,6 +217,7 @@
         open.addEventListener('click', () => showAnalysis(item));
         foot.append(open);
         cell.append(foot);
+        renderDraft(cell, item);
         return;
       }
 
@@ -231,6 +234,67 @@
         retry.style.marginTop = '7px';
         retry.addEventListener('click', () => reanalyze(item, retry));
         cell.append(retry);
+      }
+      renderDraft(cell, item);
+    }
+
+    function renderDraft(cell, item) {
+      const draft = item.draft;
+      const tagged = (item.collections || []).includes('draft');
+      if (!draft && !tagged) return;
+      const box = node('div', 'draft-block');
+      const head = node('div', 'analysis-head');
+      head.append(node('span', 'verdict', '草稿闪光点'));
+      box.append(head);
+
+      if (draft && draft.status === 'succeeded' && draft.result) {
+        const result = draft.result;
+        if (result.summary) box.append(node('p', 'summary', result.summary));
+        const list = node('ul', 'strengths');
+        (result.sparks || []).slice(0, 2).forEach(spark => {
+          const li = node('li');
+          li.append(node('b', '', spark.point || '闪光点'));
+          if (spark.evidence) li.append(node('span', 'evidence', `：${shorten(spark.evidence, 56)}`));
+          list.append(li);
+        });
+        if (list.children.length) box.append(list);
+        const creation = result.creation || {};
+        if (creation.title) box.append(node('p', 'summary', `初稿 · ${creation.title}`));
+        const foot = node('div', 'analysis-foot');
+        const skill = [draft.skill, draft.skill_version && `v${draft.skill_version}`].filter(Boolean).join(' ');
+        foot.append(node('span', 'meta', skill));
+        const open = node('button', '', '完整初稿');
+        open.type = 'button';
+        open.addEventListener('click', () => showDraft(item));
+        foot.append(open);
+        box.append(foot);
+      } else if (draft && ['pending', 'running'].includes(draft.status)) {
+        const state = node('div', 'state');
+        state.append(node('span', 'spinner'));
+        state.append(node('span', '', draft.status === 'running' ? '正在拆草稿…' : '草稿排队中'));
+        box.append(state);
+      } else {
+        const state = node('div', 'state');
+        state.append(node('span', '', draft ? '草稿拆解失败' : '草稿还没拆解'));
+        box.append(state);
+        if (draft && draft.error) box.append(node('p', 'state-note', draft.error));
+        const start = node('button', '', draft ? '重试拆草稿' : '拆解草稿');
+        start.type = 'button';
+        start.style.marginTop = '7px';
+        start.addEventListener('click', () => rerunDraft(item, start));
+        box.append(start);
+      }
+      cell.append(box);
+    }
+
+    async function rerunDraft(item, button) {
+      button.disabled = true;
+      try {
+        await requestJSON(`/api/content/${encodeURIComponent(item.id)}/draft/analyze`, {method: 'POST'});
+        await refresh();
+      } catch (error) {
+        notify(`启动草稿拆解失败：${error.message}`);
+        button.disabled = false;
       }
     }
 
@@ -311,8 +375,13 @@
         const query = filter === 'all'
           ? '?include_creation=true'
           : filter ? `?collection=${encodeURIComponent(filter)}` : '';
-        const items = await requestJSON(`/api/content${query}`);
-        const next = JSON.stringify({items, collections});
+        const [items, draftData] = await Promise.all([
+          requestJSON(`/api/content${query}`),
+          requestJSON('/api/drafts'),
+        ]);
+        const drafts = (draftData && draftData.drafts) || {};
+        items.forEach(item => { item.draft = drafts[item.id] || null; });
+        const next = JSON.stringify({items, collections, drafts});
         if (next !== snapshot) {
           rows.replaceChildren(...items.map(renderRow));
           snapshot = next;
@@ -455,6 +524,46 @@
       parent.append(node('h3', '', title));
       if (typeof content === 'string') { parent.append(node('p', '', content)); return; }
       parent.append(content);
+    }
+
+    function showDraft(item) {
+      const result = (item.draft && item.draft.result) || {};
+      const creation = result.creation || {};
+      openDialog('草稿完整初稿');
+      const wrap = node('div', 'analysis-detail');
+      section(wrap, '这段草稿的价值', result.summary);
+      if (result.sparks && result.sparks.length) {
+        const list = node('ul');
+        result.sparks.forEach(spark => {
+          const li = node('li');
+          li.append(node('b', '', spark.point || '闪光点'));
+          if (spark.evidence) li.append(node('span', '', `：${spark.evidence}`));
+          if (spark.why_worth) li.append(node('div', 'meta', `为什么值得做：${spark.why_worth}`));
+          if (spark.angle) li.append(node('div', 'meta', `切口：${spark.angle}`));
+          list.append(li);
+        });
+        section(wrap, '闪光点', list);
+      }
+      if (creation.title) section(wrap, '标题', creation.title);
+      if (creation.hook) section(wrap, '开头钩子', creation.hook);
+      if (creation.outline && creation.outline.length) {
+        const list = node('ul');
+        creation.outline.forEach(part => {
+          const li = node('li');
+          li.append(node('b', '', part.section || '段落'));
+          if (part.purpose) li.append(node('div', 'meta', part.purpose));
+          list.append(li);
+        });
+        section(wrap, '大纲', list);
+      }
+      if (creation.opening) section(wrap, '开头正文', creation.opening);
+      const meta = node('p', 'meta', [
+        [item.draft.skill, item.draft.skill_version && `v${item.draft.skill_version}`].filter(Boolean).join(' '),
+        formatTime(item.source_time),
+      ].filter(Boolean).join(' · '));
+      wrap.append(meta);
+      dialogBody.append(wrap);
+      dialog.showModal();
     }
 
     function showAnalysis(item) {

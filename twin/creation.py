@@ -5,6 +5,7 @@
 """
 
 from datetime import datetime, timezone
+from typing import Any
 
 from twin.collection_service import CollectionService
 from twin.content import ContentService, describe_profile
@@ -33,7 +34,7 @@ class CreationService:
         return self.collections.remove_tag(content_id, tag)
 
     def set_metrics(self, content_id: str, values: dict) -> dict:
-        fields = {}
+        fields: dict[str, Any] = {}
         for key in ("views", "likes", "favorites", "comments"):
             value = values.get(key)
             if value is None:

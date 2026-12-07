@@ -1,6 +1,6 @@
 from pathlib import Path
 from time import monotonic
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -176,7 +176,7 @@ async def test_route(task_type: str, request: Request, body: ProbeInput | None =
                 dimensions = len(data["data"][0]["embedding"])
             else:
                 dimensions = len((await gateway.embed(model, sample))[0])
-            result = {"dimensions": dimensions}
+            result: dict[str, Any] = {"dimensions": dimensions}
         else:
             messages = feature_messages(feature, body.text if body else "只回复 OK。")
             limit = 256 if body else 16

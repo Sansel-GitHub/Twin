@@ -15,12 +15,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class FakeSkillGateway:
+    """按 system prompt 分派：内容拆解与草稿拆解是两套判断方法，返回不同的形状。"""
+
     def __init__(self):
         self.calls = 0
+        self.draft_calls = 0
 
     async def chat(self, model, messages, **kwargs):
+        system = messages[0]["content"]
+        if "选题策划" in system:
+            self.draft_calls += 1
+            return {"choices": [{"message": {"content": json.dumps(DRAFT_OUTPUT, ensure_ascii=False)},
+                                 "finish_reason": "stop"}]}
         self.calls += 1
-        assert "流量操盘手" in messages[0]["content"]
+        assert "流量操盘手" in system
         analysis = {
             "score": 87,
             "verdict": "真实经历撑起的反常识钩子",
@@ -33,6 +41,24 @@ class FakeSkillGateway:
         }
         return {"choices": [{"message": {"content": json.dumps(analysis, ensure_ascii=False)},
                              "finish_reason": "stop"}]}
+
+
+DRAFT_OUTPUT = {
+    "summary": "测试：真正值钱的是那笔广告账。",
+    "sparks": [{
+        "point": "广告买不来信任",
+        "evidence": "我投一万广告只卖一万",
+        "why_worth": "具体数字撑起反常识",
+        "angle": "把投放账单摊开讲",
+    }],
+    "creation": {
+        "title": "投一万广告只卖一万",
+        "hook": "我投了一万块广告，收回一万。",
+        "outline": [{"section": "先给账单", "purpose": "用结果抓人"},
+                    {"section": "解释信任", "purpose": "给出真正原因"}],
+        "opening": "我投了一万块广告，收回一万。这不是失败，是买了个教训。",
+    },
+}
 
 
 def wait_for(client, path, predicate, timeout=12):
@@ -54,8 +80,8 @@ def content_app(settings, tmp_path):
 
     settings.tools_token = "test-tools-token"
     settings.skills_dir = tmp_path / "skills"
-    shutil.copytree(ROOT / "skills" / "content.traffic",
-                    settings.skills_dir / "content.traffic")
+    for skill in ("content.traffic", "draft.spark"):
+        shutil.copytree(ROOT / "skills" / skill, settings.skills_dir / skill)
     app = create_app(settings)
     app.state.skills.runner.model_gateway = None
     app.state.skills.runner.gateway = FakeSkillGateway()
@@ -197,3 +223,72 @@ def test_content_waits_for_skill_then_analyzes(content_app):
         rows = wait_for(client, "/api/content",
                         lambda items: items[0]["analysis"]["status"] == "succeeded")
         assert rows[0]["analysis"]["result"]["score"] == 87
+
+
+def test_draft_tag_starts_spark_analysis(content_app):
+    app = content_app
+    with TestClient(app, headers=AUTH) as client:
+        publish_mcp_content(app, client, "b" * 32)
+        item = wait_for(client, "/api/content",
+                        lambda rows: rows and rows[0]["analysis"]["status"] == "succeeded")[0]
+        assert client.get("/api/drafts").json()["drafts"] == {}
+
+        tagged = client.post(f"/api/content/{item['id']}/collections/draft")
+        assert tagged.status_code == 200
+        assert "draft" in tagged.json()["collections"]
+
+        drafts = wait_for(client, "/api/drafts", lambda data: data["drafts"]
+                          .get(item["id"], {}).get("status") == "succeeded")
+        draft = drafts["drafts"][item["id"]]
+        assert draft["skill"] == "draft.spark"
+        assert draft["skill_version"] == "1.0.1"
+        assert draft["result"]["creation"]["title"] == "投一万广告只卖一万"
+        assert draft["result"]["sparks"][0]["evidence"] == "我投一万广告只卖一万"
+        assert app.state.skills.runner.gateway.draft_calls == 1
+
+        single = client.get(f"/api/content/{item['id']}/draft")
+        assert single.status_code == 200
+        assert single.json()["status"] == "succeeded"
+
+
+def test_draft_analysis_only_starts_for_the_draft_tag(content_app):
+    app = content_app
+    with TestClient(app, headers=AUTH) as client:
+        publish_mcp_content(app, client, "c" * 32)
+        item = wait_for(client, "/api/content",
+                        lambda rows: rows and rows[0]["analysis"]["status"] == "succeeded")[0]
+        client.post(f"/api/content/{item['id']}/collections/creation")
+        time.sleep(0.6)
+        assert client.get("/api/drafts").json()["drafts"] == {}
+        assert app.state.skills.runner.gateway.draft_calls == 0
+        assert client.get(f"/api/content/{item['id']}/draft").status_code == 404
+
+
+def test_draft_rerun_is_explicit_and_deletes_with_content(content_app):
+    app = content_app
+    with TestClient(app, headers=AUTH) as client:
+        publish_mcp_content(app, client, "e" * 32)
+        item = wait_for(client, "/api/content",
+                        lambda rows: rows and rows[0]["analysis"]["status"] == "succeeded")[0]
+        client.post(f"/api/content/{item['id']}/collections/draft")
+        first = wait_for(client, "/api/drafts", lambda data: data["drafts"]
+                         .get(item["id"], {}).get("status") == "succeeded")["drafts"][item["id"]]
+        assert first["attempts"] == 1
+
+        # 标签再来一次不该重复消耗模型
+        client.post(f"/api/content/{item['id']}/collections/draft")
+        time.sleep(0.6)
+        assert client.get(f"/api/content/{item['id']}/draft").json()["attempts"] == 1
+        assert app.state.skills.runner.gateway.draft_calls == 1
+
+        # 手动重跑才允许再跑一次
+        rerun = client.post(f"/api/content/{item['id']}/draft/analyze")
+        assert rerun.status_code == 202
+        second = wait_for(client, "/api/drafts", lambda data: data["drafts"]
+                          .get(item["id"], {}).get("status") == "succeeded"
+                          and data["drafts"][item["id"]]["attempts"] == 2)["drafts"][item["id"]]
+        assert second["result"]["creation"]["title"] == "投一万广告只卖一万"
+        assert app.state.skills.runner.gateway.draft_calls == 2
+
+        assert client.delete(f"/api/content/{item['id']}").status_code == 200
+        assert client.get("/api/drafts").json()["drafts"] == {}

@@ -9,7 +9,6 @@ from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
 import httpx
-
 from sqlalchemy import delete, select
 
 from twin.ingest import ContentIngestService, IngestError
@@ -224,7 +223,7 @@ class ChatMediaService:
                                              ChatAttachment.message_id != "")
                 .order_by(ChatAttachment.created_at)
             ).all()
-        result = {}
+        result: dict[str, list[dict]] = {}
         for row in rows:
             result.setdefault(row.message_id, []).append(self.serialize(row))
         return result
@@ -237,7 +236,7 @@ class ChatMediaService:
                 select(ChatAttachment).where(ChatAttachment.message_id.in_(message_ids),
                                              ChatAttachment.status == "done")
             ).all()
-        result = {}
+        result: dict[str, list[str]] = {}
         for row in rows:
             text = clean_transcript(row.transcript)
             if text:
@@ -270,7 +269,7 @@ class ChatMediaService:
                 pass
 
     def delete(self, attachment_id: str) -> dict:
-        row = self.get(attachment_id)
+        self.get(attachment_id)  # 不存在时由 get 抛 404，这里不取它的返回值
         with self.sessions() as session:
             current = session.get(ChatAttachment, attachment_id)
             artifact_id = current.artifact_id

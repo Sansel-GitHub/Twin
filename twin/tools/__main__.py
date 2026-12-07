@@ -1,6 +1,7 @@
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 from twin.config import Settings
 from twin.tools.registry import CALLERS, ToolError, ToolRegistry, load_manifest
@@ -24,6 +25,7 @@ def main() -> None:
     args = parser.parse_args()
 
     registry = ToolRegistry(Settings.from_env().tools_dir)
+    result: Any
     try:
         if args.action == "validate":
             manifest = load_manifest(args.directory)

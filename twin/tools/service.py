@@ -103,6 +103,10 @@ class ToolService:
             return task
 
     async def _execute(self, task: Task) -> None:
+        status: str
+        stage: str
+        output: Optional[dict]
+        error: Optional[str]
         try:
             payload = json.loads(task.input_json)
             tool = self.registry.require(payload["tool_id"], payload["caller"], payload["version"])

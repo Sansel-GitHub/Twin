@@ -1,7 +1,9 @@
 import uuid
 from datetime import datetime, timezone
+from typing import Optional
 
 from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
 
 from twin.db import Base
 
@@ -17,17 +19,17 @@ def _now() -> datetime:
 class Task(Base):
     __tablename__ = "tasks"
 
-    id = Column(String(32), primary_key=True, default=_uuid)
-    type = Column(String(32), nullable=False, index=True)
-    status = Column(String(16), nullable=False, default="queued", index=True)
-    stage = Column(String(32), nullable=False, default="queued")
-    title = Column(String(200), nullable=False, default="")
-    input_json = Column(Text, nullable=False, default="{}")
-    output_json = Column(Text, nullable=False, default="{}")
-    error = Column(Text, nullable=True)
-    attempts = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, nullable=False, default=_now)
-    updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued", index=True)
+    stage: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
+    title: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    input_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    output_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
 
 
 class Item(Base):
@@ -35,20 +37,20 @@ class Item(Base):
 
     __tablename__ = "items"
 
-    id = Column(String(32), primary_key=True, default=_uuid)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
     # kind = 性质（story / stance / fact），namespace = 来源（me / books / method / benchmark）
-    kind = Column(String(20), nullable=False, index=True)
-    namespace = Column(String(20), nullable=False, default="me", index=True)
-    title = Column(String(300), nullable=False, default="")
-    source = Column(String(50), nullable=False, default="feishu")
-    source_url = Column(String(1000), nullable=False, default="")
-    content_path = Column(String(500), nullable=False, default="")
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    namespace: Mapped[str] = mapped_column(String(20), nullable=False, default="me", index=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    source: Mapped[str] = mapped_column(String(50), nullable=False, default="feishu")
+    source_url: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    content_path: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     # received → parsed → cleaned → tagged → embedded → indexed
-    status = Column(String(20), nullable=False, default="received", index=True)
-    content_hash = Column(String(64), nullable=False, default="", index=True)
-    meta_json = Column(Text, nullable=False, default="{}")
-    created_at = Column(DateTime, nullable=False, default=_now)
-    updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="received", index=True)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="", index=True)
+    meta_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
 
 
 class Chunk(Base):
@@ -56,52 +58,52 @@ class Chunk(Base):
 
     __tablename__ = "chunks"
 
-    id = Column(String(32), primary_key=True, default=_uuid)
-    item_id = Column(String(32), nullable=False, index=True)
-    ordinal = Column(Integer, nullable=False, default=0)
-    text = Column(Text, nullable=False, default="")
-    content_hash = Column(String(64), nullable=False, default="", index=True)
-    char_count = Column(Integer, nullable=False, default=0)
-    embedding_model = Column(String(100), nullable=False, default="")
-    point_id = Column(String(64), nullable=False, default="", index=True)
-    created_at = Column(DateTime, nullable=False, default=_now)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    item_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    ordinal: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="", index=True)
+    char_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    embedding_model: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    point_id: Mapped[str] = mapped_column(String(64), nullable=False, default="", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
 
 
 class ModelRoute(Base):
     __tablename__ = "model_routes"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    task_type = Column(String(32), nullable=False, unique=True, index=True)
-    primary_model = Column(String(100), nullable=False)
-    fallback_models = Column(Text, nullable=False, default="[]")
-    params_json = Column(Text, nullable=False, default="{}")
-    updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    task_type: Mapped[str] = mapped_column(String(32), nullable=False, unique=True, index=True)
+    primary_model: Mapped[str] = mapped_column(String(100), nullable=False)
+    fallback_models: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    params_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
 
 
 class GatewayCall(Base):
     __tablename__ = "gateway_calls"
 
-    id = Column(Integer, primary_key=True)
-    provider = Column(String(30), nullable=False)
-    model = Column(String(200), nullable=False)
-    operation = Column(String(24), nullable=False)
-    status = Column(Integer, nullable=False)
-    duration_ms = Column(Integer, nullable=False)
-    prompt_tokens = Column(Integer, nullable=True)
-    completion_tokens = Column(Integer, nullable=True)
-    total_tokens = Column(Integer, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=_now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    provider: Mapped[str] = mapped_column(String(30), nullable=False)
+    model: Mapped[str] = mapped_column(String(200), nullable=False)
+    operation: Mapped[str] = mapped_column(String(24), nullable=False)
+    status: Mapped[int] = mapped_column(Integer, nullable=False)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    prompt_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    completion_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    total_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
 
 
 class GatewayFeature(Base):
     __tablename__ = "gateway_features"
 
-    slug = Column(String(32), primary_key=True)
-    label = Column(String(80), nullable=False)
-    kind = Column(String(16), nullable=False)
-    tool_id = Column(String(90), nullable=True)
-    system_prompt = Column(Text, nullable=False, default="")
-    enabled = Column(Boolean, nullable=False, default=True)
+    slug: Mapped[str] = mapped_column(String(32), primary_key=True)
+    label: Mapped[str] = mapped_column(String(80), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    tool_id: Mapped[Optional[str]] = mapped_column(String(90), nullable=True)
+    system_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
 
 class StructureCard(Base):
@@ -109,23 +111,23 @@ class StructureCard(Base):
 
     __tablename__ = "structure_cards"
 
-    id = Column(String(32), primary_key=True, default=_uuid)
-    slug = Column(String(60), nullable=False, unique=True, index=True)
-    name = Column(String(120), nullable=False, default="")
-    source_kind = Column(String(20), nullable=False, default="own")
-    platform = Column(String(20), nullable=False, default="douyin")
-    duration_sec = Column(Integer, nullable=False, default=90)
-    word_count = Column(Integer, nullable=False, default=450)
-    hook_type = Column(String(40), nullable=False, default="")
-    hook_text = Column(Text, nullable=False, default="")
-    beats = Column(Integer, nullable=False, default=5)
-    evidence_types = Column(Text, nullable=False, default="[]")
-    ending_type = Column(String(40), nullable=False, default="")
-    metrics_json = Column(Text, nullable=False, default="{}")
-    hypothesis = Column(Text, nullable=False, default="")
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    slug: Mapped[str] = mapped_column(String(60), nullable=False, unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    source_kind: Mapped[str] = mapped_column(String(20), nullable=False, default="own")
+    platform: Mapped[str] = mapped_column(String(20), nullable=False, default="douyin")
+    duration_sec: Mapped[int] = mapped_column(Integer, nullable=False, default=90)
+    word_count: Mapped[int] = mapped_column(Integer, nullable=False, default=450)
+    hook_type: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    hook_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    beats: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
+    evidence_types: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    ending_type: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    metrics_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    hypothesis: Mapped[str] = mapped_column(Text, nullable=False, default="")
     # candidate | active | retired
-    status = Column(String(16), nullable=False, default="candidate")
-    created_at = Column(DateTime, nullable=False, default=_now)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="candidate")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
 
 
 class Brief(Base):
@@ -133,16 +135,16 @@ class Brief(Base):
 
     __tablename__ = "briefs"
 
-    id = Column(String(32), primary_key=True, default=_uuid)
-    topic = Column(String(300), nullable=False, default="")
-    goal_level = Column(String(16), nullable=False, default="trust")
-    platform = Column(String(20), nullable=False, default="douyin")
-    card_id = Column(String(32), nullable=False, default="", index=True)
-    stance_ids = Column(Text, nullable=False, default="[]")
-    evidence_count = Column(Integer, nullable=False, default=0)
-    content = Column(Text, nullable=False, default="")
-    path = Column(String(500), nullable=False, default="")
-    created_at = Column(DateTime, nullable=False, default=_now)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    topic: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    goal_level: Mapped[str] = mapped_column(String(16), nullable=False, default="trust")
+    platform: Mapped[str] = mapped_column(String(20), nullable=False, default="douyin")
+    card_id: Mapped[str] = mapped_column(String(32), nullable=False, default="", index=True)
+    stance_ids: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    evidence_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    content: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    path: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
 
 
 class ContentRecord(Base):
@@ -151,29 +153,29 @@ class ContentRecord(Base):
     __tablename__ = "content_records"
 
     # 记录 ID 使用产出文字的 tool.run 任务 ID，天然去重。
-    id = Column(String(32), primary_key=True)
-    parent_task_id = Column(String(32), nullable=False, default="", index=True)
-    source_type = Column(String(16), nullable=False, default="text", index=True)
-    title = Column(String(500), nullable=False, default="")
-    detail = Column(String(500), nullable=False, default="")
-    source_url = Column(String(1000), nullable=False, default="")
-    text_artifact_id = Column(String(200), nullable=False, default="")
-    text_path = Column(String(1000), nullable=False, default="")
-    preview = Column(Text, nullable=False, default="")
-    char_count = Column(Integer, nullable=False, default=0)
-    duration_seconds = Column(Integer, nullable=False, default=0)
-    source_time = Column(DateTime, nullable=False, default=_now, index=True)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    parent_task_id: Mapped[str] = mapped_column(String(32), nullable=False, default="", index=True)
+    source_type: Mapped[str] = mapped_column(String(16), nullable=False, default="text", index=True)
+    title: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    detail: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    source_url: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    text_artifact_id: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    text_path: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    preview: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    char_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    source_time: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, index=True)
     # pending | running | succeeded | failed
-    analysis_status = Column(String(16), nullable=False, default="pending", index=True)
-    analysis_json = Column(Text, nullable=False, default="{}")
-    analysis_model = Column(String(120), nullable=False, default="")
-    analysis_skill = Column(String(90), nullable=False, default="")
-    analysis_skill_version = Column(String(40), nullable=False, default="")
-    analysis_error = Column(Text, nullable=True)
-    analysis_attempts = Column(Integer, nullable=False, default=0)
-    analysis_task_id = Column(String(32), nullable=False, default="")
-    created_at = Column(DateTime, nullable=False, default=_now)
-    updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+    analysis_status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", index=True)
+    analysis_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    analysis_model: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    analysis_skill: Mapped[str] = mapped_column(String(90), nullable=False, default="")
+    analysis_skill_version: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    analysis_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    analysis_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    analysis_task_id: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
 
 
 class MCPServer(Base):
@@ -181,23 +183,23 @@ class MCPServer(Base):
 
     __tablename__ = "mcp_servers"
 
-    id = Column(String(32), primary_key=True, default=_uuid)
-    name = Column(String(60), nullable=False, unique=True, index=True)
-    label = Column(String(160), nullable=False, default="")
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(60), nullable=False, unique=True, index=True)
+    label: Mapped[str] = mapped_column(String(160), nullable=False, default="")
     # stdio | http
-    transport = Column(String(16), nullable=False, default="stdio")
-    command = Column(String(500), nullable=False, default="")
-    args_json = Column(Text, nullable=False, default="[]")
-    cwd = Column(String(500), nullable=False, default="")
-    env_json = Column(Text, nullable=False, default="{}")
-    url = Column(String(1000), nullable=False, default="")
-    enabled = Column(Boolean, nullable=False, default=True)
+    transport: Mapped[str] = mapped_column(String(16), nullable=False, default="stdio")
+    command: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    args_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    cwd: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    env_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    url: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # unchecked | ready | error | disabled
-    status = Column(String(16), nullable=False, default="unchecked")
-    last_error = Column(Text, nullable=True)
-    tools_json = Column(Text, nullable=False, default="[]")
-    created_at = Column(DateTime, nullable=False, default=_now)
-    updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="unchecked")
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    tools_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
 
 
 class ContentCreation(Base):
@@ -205,16 +207,16 @@ class ContentCreation(Base):
 
     __tablename__ = "content_creations"
 
-    content_id = Column(String(32), primary_key=True)
-    tags_json = Column(Text, nullable=False, default="[]")
-    published_at = Column(DateTime, nullable=True)
-    views = Column(Integer, nullable=False, default=0)
-    likes = Column(Integer, nullable=False, default=0)
-    favorites = Column(Integer, nullable=False, default=0)
-    comments = Column(Integer, nullable=False, default=0)
-    metrics_updated_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=_now)
-    updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+    content_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    tags_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    published_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    views: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    likes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    favorites: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    comments: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    metrics_updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
 
 
 class Conversation(Base):
@@ -222,11 +224,11 @@ class Conversation(Base):
 
     __tablename__ = "conversations"
 
-    id = Column(String(32), primary_key=True, default=_uuid)
-    title = Column(String(200), nullable=False, default="新对话")
-    model = Column(String(100), nullable=False, default="")
-    created_at = Column(DateTime, nullable=False, default=_now)
-    updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    title: Mapped[str] = mapped_column(String(200), nullable=False, default="新对话")
+    model: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
 
 
 class ChatMessage(Base):
@@ -234,11 +236,11 @@ class ChatMessage(Base):
 
     __tablename__ = "chat_messages"
 
-    id = Column(String(32), primary_key=True, default=_uuid)
-    conversation_id = Column(String(32), nullable=False, index=True)
-    role = Column(String(16), nullable=False)
-    content = Column(Text, nullable=False, default="")
-    created_at = Column(DateTime, nullable=False, default=_now)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    conversation_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
 
 
 class ChatAttachment(Base):
@@ -246,15 +248,39 @@ class ChatAttachment(Base):
 
     __tablename__ = "chat_attachments"
 
-    id = Column(String(32), primary_key=True, default=_uuid)
-    conversation_id = Column(String(32), nullable=False, index=True)
-    message_id = Column(String(32), nullable=False, default="", index=True)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    conversation_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    message_id: Mapped[str] = mapped_column(String(32), nullable=False, default="", index=True)
     kind = Column(String(16), nullable=False, default="file")  # image|audio|video|link
-    filename = Column(String(255), nullable=False, default="")
-    source_url = Column(String(1000), nullable=False, default="")
-    artifact_id = Column(String(64), nullable=False, default="")
-    content_id = Column(String(32), nullable=False, default="", index=True)
-    transcript = Column(Text, nullable=False, default="")
-    status = Column(String(16), nullable=False, default="pending")
-    error = Column(Text, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=_now)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    source_url: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    artifact_id: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    content_id: Mapped[str] = mapped_column(String(32), nullable=False, default="", index=True)
+    transcript: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+
+
+class ContentDraft(Base):
+    """一条草稿灵感的「闪光点 + 初稿」拆解，与 ContentRecord 一对一。
+
+    单独成表而不是给 content_records 再加一组 analysis_* 列：草稿拆解是另一套判断方法，
+    状态、版本和重试都按自己的节奏走，混在一起会让内容表继续长成杂物间。
+    """
+
+    __tablename__ = "content_drafts"
+
+    content_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", index=True)
+    skill_id: Mapped[str] = mapped_column(String(90), nullable=False, default="")
+    skill_version: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    output_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    task_id: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    published_url: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    published_provider: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    published_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)

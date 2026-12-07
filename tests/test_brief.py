@@ -1,7 +1,9 @@
-from twin.brief.assembler import parse_stance
+import pytest
+
+from twin import db as db_module
+from twin.brief.assembler import BriefAssembler, parse_stance
 from twin.brief.cards import constraints
 from twin.brief.profile import DEFAULT_PROFILE, load_profile
-
 
 SAMPLE_STANCE = """## S8 咨询卖的是判断，执行可以很便宜
 
@@ -59,11 +61,6 @@ def test_profile_is_created_on_first_load(tmp_path):
     assert text == DEFAULT_PROFILE.strip()
 
 
-
-import pytest
-
-from twin import db as db_module
-from twin.brief.assembler import BriefAssembler
 
 
 class FakeReader:
@@ -134,6 +131,7 @@ async def test_assembler_persists_brief_and_file(settings):
     result = await assembler.assemble("咨询为什么贵", save=True)
 
     from sqlalchemy import select
+
     from twin.models import Brief, StructureCard
 
     with db_module.SessionLocal() as session:

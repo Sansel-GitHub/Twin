@@ -1,8 +1,7 @@
 from pathlib import Path
 
 from twin.corpus.importer import classify
-from twin.corpus.text import (char_count, chunk_by_heading, chunk_text,
-                              clean_markdown, embed_input)
+from twin.corpus.text import char_count, chunk_by_heading, chunk_text, clean_markdown, embed_input
 
 
 def test_clean_strips_frontmatter_and_markdown_noise():

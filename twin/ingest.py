@@ -160,7 +160,7 @@ class ContentIngestService:
     def _existing(self, task: Task) -> IngestResult:
         output = json.loads(task.output_json or "{}")
         content = output.get("content") or {}
-        slot = SLOT.get(content.get("source_type"), "transcript")
+        slot = SLOT.get(str(content.get("source_type") or ""), "transcript")
         artifact_id = (output.get("artifacts") or {}).get(slot)
         if not artifact_id:
             raise IngestError("历史内容缺少文字产物")

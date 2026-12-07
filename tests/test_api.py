@@ -1,4 +1,6 @@
 import json
+
+
 def test_health(client):
     response = client.get("/healthz")
     assert response.status_code == 200
@@ -109,7 +111,8 @@ def test_feishu_plain_text_creates_chat_task(client, settings):
     assert len([task for task in tasks if task["type"] == "ingest"]) == 0
 
 
-def test_feishu_record_prefix_still_ingests(client, settings):
+def test_feishu_record_prefix_is_no_longer_a_command(client, settings):
+    """#记 已下线：这行文字现在当成普通对话，不再写语料库。"""
     settings.feishu_verification_token = "callback-token"
     settings.feishu_owner_open_id = "ou_owner"
     payload = _feishu_text_payload("om_record", "#记 今天想到一个观点：品牌是信任的容器")
@@ -117,8 +120,8 @@ def test_feishu_record_prefix_still_ingests(client, settings):
     assert client.post("/feishu/events", json=payload).status_code == 200
 
     tasks = client.get("/api/tasks").json()
-    assert len([task for task in tasks if task["type"] == "ingest"]) == 1
-    assert len([task for task in tasks if task["type"] == "feishu.chat"]) == 0
+    assert len([task for task in tasks if task["type"] == "ingest"]) == 0
+    assert len([task for task in tasks if task["type"] == "feishu.chat"]) == 1
 
 
 def test_feishu_reset_command_creates_reset_task(client, settings):

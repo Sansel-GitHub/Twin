@@ -29,10 +29,17 @@ def main() -> None:
             if owner:
                 print(f"FEISHU_OWNER_OPEN_ID={owner}", flush=True)
             return
-        with db.SessionLocal() as session:
+        with db.new_session() as session:
             receive_message(session, payload, settings.feishu_owner_open_id, settings.feishu_app_id)
 
-    dispatcher = lark.EventDispatcherHandler.builder("", "").register_p2_im_message_receive_v1(on_message).build()
+    def on_read(event):
+        # 已读回执：机器人不消费，注册空处理器只是为了不让 SDK 每分钟刷 "processor not found"。
+        return None
+
+    dispatcher = (lark.EventDispatcherHandler.builder("", "")
+                  .register_p2_im_message_receive_v1(on_message)
+                  .register_p2_im_message_message_read_v1(on_read)
+                  .build())
     lark.ws.Client(settings.feishu_app_id, settings.feishu_app_secret, event_handler=dispatcher,
                    log_level=lark.LogLevel.WARNING).start()
 

@@ -6,13 +6,16 @@ from uuid import NAMESPACE_URL, uuid5
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from twin.models import Item, Task
+from twin.models import Task
 
 RECORDING_TASK = "feishu.recording"
 LINK_TASK = "feishu.link"
 IMAGE_TASK = "feishu.image"
 CHAT_TASK = "feishu.chat"
 CHAT_RESET_TASK = "feishu.chat.reset"
+TAG_TASK = "feishu.tag"
+TEXT_TASK = "feishu.text"
+PUBLISH_TASK = "feishu.publish"
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".heic", ".tiff", ".tif", ".bmp", ".gif"}
 MEDIA_SUFFIXES = {".m4a", ".mp3", ".wav", ".aac", ".flac", ".ogg", ".opus", ".amr", ".mp4", ".mov", ".webm", ".mkv"}
 RESOURCE_KEY = re.compile(r"[a-zA-Z0-9_-]{1,180}")
@@ -21,20 +24,36 @@ URL_PATTERN = re.compile(r"https?://[^\s\u3000<>\"'）)】]+")
 
 RESET_COMMANDS = {"/新对话", "/清空", "/重置", "/reset", "/new", "/clear", "新对话", "清空上下文"}
 HELP_COMMANDS = {"/帮助", "/help", "/?"}
+PUBLISH_COMMANDS = {"/文档", "/导出", "/doc"}
+# 打标指令：草稿灵感 / 我的创作。可以单独发（标最近一条），也可以跟在链接后面（转写完成后自动打标）。
+TAG_WORDS = {"草稿": "draft", "原创": "creation"}
+TAG_TOKEN = re.compile(r"(?:^|(?<=\s))[/#](草稿|原创)(?=\s|$)")
+
+
+def split_tags(text: str) -> tuple:
+    """把 /草稿、/原创 从正文里摘出来，返回 (剩余文本, 集合 key 列表)。"""
+    keys: list = []
+
+    def replace(match):
+        key = TAG_WORDS[match.group(1)]
+        if key not in keys:
+            keys.append(key)
+        return ""
+
+    cleaned = TAG_TOKEN.sub(replace, text or "")
+    return " ".join(cleaned.split()), keys
 
 
 def is_reset_command(text: str) -> bool:
     return (text or "").strip() in RESET_COMMANDS
 
 
+def is_publish_command(text: str) -> bool:
+    return (text or "").strip() in PUBLISH_COMMANDS
+
+
 def is_help_command(text: str) -> bool:
     return (text or "").strip() in HELP_COMMANDS
-
-
-def is_record_command(text: str) -> bool:
-    """以 #记 / 记： 开头才当"投喂想法"入库，其它文本都当作对话。"""
-    head = (text or "").strip()[:3]
-    return head.startswith("#记") or head.startswith("记：") or head.startswith("记:")
 
 
 def extract_url(text: str) -> str:
@@ -102,11 +121,27 @@ def build_task(session: Session, task_id: str, message_id: str, kind: str, conte
         text = content.get("text") if kind == "text" else post_text(content)
         if not isinstance(text, str) or not text.strip():
             return None
+        text, tags = split_tags(text)
+        if tags and not text:
+            return Task(id=task_id, type=TAG_TASK, stage="tag", title="飞书打标",
+                        input_json=json.dumps({"message_id": message_id, "keys": tags},
+                                              ensure_ascii=False))
+        if not text:
+            return None
+        if tags and not extract_url(text):
+            # /草稿 或 /原创 后面跟的是一段文字：直接存成内容并打标。
+            return Task(id=task_id, type=TEXT_TASK, stage="store", title="飞书文字入库",
+                        input_json=json.dumps({"message_id": message_id, "text": text[:20000],
+                                               "tags": tags}, ensure_ascii=False))
         url = extract_url(text)
         if url:
             return Task(id=task_id, type=LINK_TASK, stage="acknowledge", title="飞书链接转写",
                         input_json=json.dumps({"message_id": message_id, "url": url,
-                                               "text": text[:500]}, ensure_ascii=False))
+                                               "text": text[:500], "tags": tags},
+                                              ensure_ascii=False))
+        if kind == "text" and is_publish_command(text):
+            return Task(id=task_id, type=PUBLISH_TASK, stage="publish", title="飞书草稿发布",
+                        input_json=json.dumps({"message_id": message_id}, ensure_ascii=False))
         if kind == "text" and is_help_command(text):
             return Task(id=task_id, type=CHAT_TASK, stage="help", title="飞书指令帮助",
                         input_json=json.dumps({"message_id": message_id, "text": text},
@@ -114,13 +149,6 @@ def build_task(session: Session, task_id: str, message_id: str, kind: str, conte
         if kind == "text" and is_reset_command(text):
             return Task(id=task_id, type=CHAT_RESET_TASK, stage="reset", title="飞书对话重置",
                         input_json=json.dumps({"message_id": message_id}, ensure_ascii=False))
-        if kind == "text" and is_record_command(text):
-            item = Item(kind="thought", namespace="me", title=text[:60], source="feishu",
-                        meta_json=json.dumps({"text": text, "message_id": message_id}, ensure_ascii=False))
-            session.add(item)
-            session.flush()
-            return Task(id=task_id, type="ingest", stage="received", title="飞书文本投喂",
-                        input_json=json.dumps({"item_id": item.id, "source": "feishu"}))
         return Task(id=task_id, type=CHAT_TASK, stage="chat", title="飞书对话",
                     input_json=json.dumps({"message_id": message_id, "text": text.strip()[:4000]},
                                           ensure_ascii=False))
@@ -153,4 +181,5 @@ def build_task(session: Session, task_id: str, message_id: str, kind: str, conte
     return Task(id=task_id, type=RECORDING_TASK, stage="acknowledge", title="飞书录音转写", input_json=json.dumps({
         "message_id": message_id, "file_key": file_key, "filename": f"recording{suffix}",
         "display_name": Path(filename).name[:160] if isinstance(filename, str) and filename else f"录音{suffix}",
+        "tags": [],
     }, ensure_ascii=False))
