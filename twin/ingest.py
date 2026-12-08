@@ -16,6 +16,14 @@ from twin.tools.service import ToolService
 TIMESTAMP_PATTERN = re.compile(r"^\s*\[[0-9:.]+\s*-\s*[0-9:.]+\]\s*", re.MULTILINE)
 KIND = {"recording": "audio", "image": "image", "link": "url"}
 SLOT = {"recording": "transcript", "link": "transcript", "image": "text"}
+# 抖音音轨被 yt-dlp 判成 403，只有 douyin MCP 的 Chrome 回退拿得到；按域名分流，别的链接仍走默认服务。
+DOUYIN_HOSTS = ("douyin.com", "iesdouyin.com")
+DOUYIN_TOOL = "douyin_asr"
+
+
+def douyin_link(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host == domain or host.endswith("." + domain) for domain in DOUYIN_HOSTS)
 
 
 class IngestError(Exception):
@@ -31,11 +39,20 @@ class IngestResult:
 
 
 class ContentIngestService:
-    def __init__(self, tools: ToolService, mcp, server_name: str = "infomcp"):
+    def __init__(self, tools: ToolService, mcp, server_name: str = "infomcp",
+                 douyin_server: str = "douyin"):
         self.tools = tools
         self.mcp = mcp
         self.server = server_name
+        self.douyin_server = douyin_server
         self.sessions = tools.session_factory
+
+    def _call_spec(self, source_type: str, source: str, kind: str) -> tuple[str, str, dict]:
+        if source_type == "link" and douyin_link(source):
+            return self.douyin_server, DOUYIN_TOOL, {"share": source}
+        arguments = {"input": source, "kind": kind or KIND[source_type],
+                     "language": "auto", "translate": False, "max_wait": 3600}
+        return self.server, "process", arguments
 
     async def transcribe(self, *, source_type: str, source: str, title: str,
                          filename: str = "", source_url: str = "", kind: str = "",
@@ -58,21 +75,17 @@ class ContentIngestService:
                     raise IngestError("找不到源文件，请重新上传") from exc
             else:
                 source_input = source
+            server, tool, arguments = self._call_spec(source_type, source_input, kind)
             task = self.tools.tasks.create(
                 session, MCP_TRANSCRIBE_TASK, title=title or "MCP 转写",
                 payload={"source_type": source_type, "source": source,
-                         "server": self.server, "origin": origin},
+                         "server": server, "origin": origin},
                 task_id=task_id,
             )
             task = await self.tools.tasks.transition(session, task, "running", stage="mcp")
 
         try:
-            call = await self.mcp.call_named(
-                self.server, "process",
-                {"input": source_input, "kind": kind or KIND[source_type],
-                 "language": "auto", "translate": False, "max_wait": 3600},
-                timeout=3700,
-            )
+            call = await self.mcp.call_named(server, tool, arguments, timeout=3700)
             if not isinstance(call, dict) or not call.get("ok"):
                 result = (call or {}).get("result") if isinstance(call, dict) else None
                 raise IngestError(str(result or "MCP 转写失败"))

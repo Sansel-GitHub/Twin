@@ -121,6 +121,24 @@ run.py 从 stdin 读 JSON，产物写到 output_dir，Twin 归档成 artifact
 它会发现 `process`、`submit`、`wait`、`result`、`list_jobs`、`cancel` 六个工具。
 Twin 通过 stdio 拉起 infomcp 的 MCP 进程，验证/调用完再关闭；infomcp 的任务库在自己的 `data/` 里，跨调用可继续查。
 
+抖音链接单独接 **douyin** 服务，因为它需要 Chrome 回退：
+
+| 项 | 值 |
+|---|---|
+| 传输 | stdio |
+| 命令 | `/Users/sanselbot/Desktop/mcp-collection/douyin-mcp/.venv/bin/python` |
+| 参数 | `["-m", "douyin_mcp.server"]` |
+| 工作目录 | `/Users/sanselbot/Desktop/mcp-collection/douyin-mcp` |
+| 环境 | `DOUYIN_MCP_MODEL_DIR`（SenseVoice 模型目录）、`DOUYIN_MCP_FFMPEG` |
+
+它只有一个工具 `douyin_asr`：`{"share": "<短链或分享文案>"}`，返回 `text`、`language`、`duration_sec`。
+yt-dlp 直接下抖音音轨会被判 403，douyin MCP 改为用 Chrome 打开公开作品页，监听播放器实际请求的 CDN 音轨，
+再用 FFmpeg 转 16 kHz WAV 交给本机 SenseVoice。
+
+`ContentIngestService` 按链接域名分流：`douyin.com` / `iesdouyin.com` 调 `douyin` 服务的 `douyin_asr`，
+其它链接、录音、图片仍走 `TWIN_TRANSCRIBE_SERVER` 的 `process`。分流只看链接主机名，不看服务名称，
+所以服务在 `/mcp` 页必须登记为 `douyin`。
+
 ### 连接配置
 
 | 传输 | 字段 |

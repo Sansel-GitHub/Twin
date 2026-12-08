@@ -190,3 +190,69 @@ def test_chat_attachment_enters_content_management(chat_client):
     assert sent.status_code == 200, sent.text
     detail = client.get(f"/api/chat/conversations/{conversation['id']}").json()
     assert detail["messages"][0]["attachments"][0]["content_id"] == attachment["content_id"]
+
+
+def test_douyin_link_detection():
+    from twin.ingest import douyin_link
+
+    assert douyin_link("https://v.douyin.com/tXdCvOQAywA/")
+    assert douyin_link("https://www.douyin.com/video/7716488476719839595")
+    assert douyin_link("https://www.iesdouyin.com/share/video/1/")
+    assert not douyin_link("https://www.bilibili.com/video/BV1xx411c7mD")
+    assert not douyin_link("https://notdouyin.com/video/1")
+
+
+def test_chat_link_picks_transcribe_server_by_host(chat_client, monkeypatch):
+    import time
+
+    client = chat_client
+    app = client.app
+    douyin = "https://v.douyin.com/tXdCvOQAywA/"
+    bilibili = "https://www.bilibili.com/video/BV1xx411c7mD"
+    calls = []
+
+    class FakeMcp:
+        async def call_named(self, name, tool, arguments, timeout=300):
+            calls.append((name, tool, arguments))
+            text = "抖音里的收藏机器人" if tool == "douyin_asr" else "B 站视频转写"
+            return {"ok": True, "result": {"state": "done", "text": text, "language": "zh",
+                                           "duration_sec": 78}}
+
+    async def fake_title(url):
+        return "抖音里的收藏机器人" if "douyin" in url else "B 站视频"
+
+    async def fake_stream(messages, model):
+        yield "收到了"
+
+    app.state.ingest.mcp = FakeMcp()
+    monkeypatch.setattr(app.state.chat_media, "_link_title", fake_title)
+    app.state.chat.stream = fake_stream
+    conversation = client.post("/api/chat/conversations", json={}).json()
+
+    sent = client.post(f"/api/chat/conversations/{conversation['id']}/messages",
+                       json={"content": f"帮我看看 {douyin}"})
+    assert sent.status_code == 200, sent.text
+    assert calls[-1] == ("douyin", "douyin_asr", {"share": douyin})
+
+    detail = client.get(f"/api/chat/conversations/{conversation['id']}").json()
+    attachment = detail["messages"][0]["attachments"][0]
+    assert attachment["status"] == "done", attachment
+    assert attachment["content_id"]
+
+    deadline = time.monotonic() + 8
+    content = None
+    while time.monotonic() < deadline:
+        rows = client.get("/api/content").json()
+        content = next((row for row in rows if row["id"] == attachment["content_id"]), None)
+        if content is not None:
+            break
+        time.sleep(0.05)
+    assert content is not None
+    assert content["source_type"] == "link"
+    assert content["detail"].startswith("v.douyin.com")
+
+    sent = client.post(f"/api/chat/conversations/{conversation['id']}/messages",
+                       json={"content": f"再看看 {bilibili}"})
+    assert sent.status_code == 200, sent.text
+    assert calls[-1][0] == "infomcp" and calls[-1][1] == "process"
+    assert calls[-1][2]["input"] == bilibili
