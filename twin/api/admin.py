@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from twin.api.tools import require_owner
+from twin.api.auth import require_owner
 from twin.config import ROOT
 from twin.mcp_catalog import MCP_TOOLS
 

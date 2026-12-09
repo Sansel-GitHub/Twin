@@ -4,7 +4,7 @@ MCP_SERVER_NAME = "twin"
 MCP_SERVER_TITLE = "Twin 数字分身内容平台"
 MCP_INSTRUCTIONS = (
     "Twin 是本机的内容与任务中枢。用这些工具读取内容管理里的转写/OCR 文字、"
-    "查看分析结果、运行 Skill、给内容归类、触发重新分析，或查询任务与已注册的本地工具。"
+    "查看分析结果、运行 Skill、给内容归类、触发重新分析，或查询任务。"
     "所有调用都走 Twin 的本机 HTTP API，不经过云端。"
 )
 
@@ -52,10 +52,6 @@ MCP_TOOLS = [
     {
         "name": "task_list",
         "description": "列出 Twin 最近任务，可按 queued/running/succeeded/failed 过滤。",
-    },
-    {
-        "name": "tools_list",
-        "description": "列出 Twin 已注册的本地工具、版本、可用状态和允许的调用方。",
     },
     {
         "name": "creation_list",

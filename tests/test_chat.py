@@ -68,7 +68,7 @@ def test_chat_page_and_models(chat_client):
 def _insert_attachment(app, conversation_id, message_id="", transcript="这是附件里的文字。"):
     from twin.models import ChatAttachment
 
-    with app.state.tools.session_factory() as session:
+    with app.state.sessions() as session:
         row = ChatAttachment(conversation_id=conversation_id, message_id=message_id,
                              kind="image", filename="photo.png", transcript=transcript,
                              status="done")
@@ -85,7 +85,7 @@ async def test_chat_url_triggers_mcp_context(chat_client, monkeypatch):
     async def fake_process_url(conversation_id, message_id, url):
         attachment_id = _insert_attachment(app, conversation_id, message_id,
                                            "链接转写：这是一段视频里的内容。")
-        with app.state.tools.session_factory() as session:
+        with app.state.sessions() as session:
             from twin.models import ChatAttachment
             row = session.get(ChatAttachment, attachment_id)
             return app.state.chat_media.serialize(row)
@@ -113,7 +113,7 @@ async def test_chat_upload_and_attachment_message(chat_client, monkeypatch):
 
     async def fake_upload(conversation_id, filename, chunks):
         attachment_id = _insert_attachment(app, conversation_id, transcript="图片里的标题：测试")
-        with app.state.tools.session_factory() as session:
+        with app.state.sessions() as session:
             from twin.models import ChatAttachment
             return app.state.chat_media.serialize(session.get(ChatAttachment, attachment_id))
 
@@ -256,3 +256,69 @@ def test_chat_link_picks_transcribe_server_by_host(chat_client, monkeypatch):
     assert sent.status_code == 200, sent.text
     assert calls[-1][0] == "infomcp" and calls[-1][1] == "process"
     assert calls[-1][2]["input"] == bilibili
+
+
+def test_chat_x_link_uses_xinfo_and_keeps_article_images(chat_client, monkeypatch):
+    import time
+
+    client = chat_client
+    app = client.app
+    url = "https://x.com/yangleiocx3/status/2129571386637136371"
+    calls = []
+
+    class FakeMcp:
+        async def call_named(self, name, tool, arguments, timeout=300):
+            calls.append((name, tool, arguments))
+            return {"ok": True, "result": {
+                "state": "done",
+                "title": "AI 做视频的所有秘诀，全在这一篇了",
+                "text": ("# AI 做视频的所有秘诀，全在这一篇了\n\n[原文](%s) · @yangleiocx3\n\n"
+                         "## 一、做 AI 视频，一共就 5 条路\n\n- 代码动效\n- 3D 软件\n\n"
+                         "![](https://pbs.twimg.com/media/example.jpg)\n" % url),
+                "images": ["https://pbs.twimg.com/media/example.jpg"],
+                "char_count": 96,
+            }}
+
+    async def fake_title(page_url):
+        return "x.com"
+
+    async def fake_stream(messages, model):
+        yield "收到了"
+
+    app.state.ingest.mcp = FakeMcp()
+    monkeypatch.setattr(app.state.chat_media, "_link_title", fake_title)
+    app.state.chat.stream = fake_stream
+    conversation = client.post("/api/chat/conversations", json={}).json()
+
+    sent = client.post(f"/api/chat/conversations/{conversation['id']}/messages",
+                       json={"content": f"这篇很好 {url}"})
+    assert sent.status_code == 200, sent.text
+    assert calls[-1] == ("xinfo", "x_article", {"share": url})
+
+    detail = client.get(f"/api/chat/conversations/{conversation['id']}").json()
+    attachment = detail["messages"][0]["attachments"][0]
+    assert attachment["status"] == "done", attachment
+    assert attachment["filename"] == "AI 做视频的所有秘诀，全在这一篇了"
+
+    deadline = time.monotonic() + 8
+    content = None
+    while time.monotonic() < deadline:
+        rows = client.get("/api/content").json()
+        content = next((row for row in rows if row["id"] == attachment["content_id"]), None)
+        if content is not None:
+            break
+        time.sleep(0.05)
+    assert content is not None
+    assert content["title"] == "AI 做视频的所有秘诀，全在这一篇了"
+    assert "图文" in content["detail"] and "1 张图" in content["detail"]
+    assert "![" not in content["preview"] and "#" not in content["preview"]
+
+
+@pytest.mark.asyncio
+async def test_x_link_title_skips_anonymous_page_fetch():
+    from twin.chat_media import ChatMediaService
+
+    started = __import__("time").monotonic()
+    title = await ChatMediaService._link_title("https://x.com/yangleiocx3/status/1")
+    assert title == "x.com"
+    assert __import__("time").monotonic() - started < 1

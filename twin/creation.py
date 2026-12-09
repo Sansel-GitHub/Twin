@@ -7,15 +7,12 @@
 from datetime import datetime, timezone
 from typing import Any
 
+from twin.clock import utc_now
 from twin.collection_service import CollectionService
 from twin.content import ContentService, describe_profile
 from twin.models import ContentCreation
 
 CREATION_KEY = "creation"
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class CreationService:
@@ -55,6 +52,6 @@ class CreationService:
             row: ContentCreation = self.collections.ensure(session, content_id, CREATION_KEY)
             for key, value in fields.items():
                 setattr(row, key, value)
-            row.metrics_updated_at = _now()
+            row.metrics_updated_at = utc_now()
             session.commit()
             return self.content.serialize(content, describe_profile(row))

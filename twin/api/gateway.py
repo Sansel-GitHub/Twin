@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
+from twin.api.auth import LOCAL_HOSTS, require_owner
 from twin.api.features import SLUG, feature_messages
-from twin.api.tools import LOCAL_HOSTS, require_owner
 from twin.features import read_feature
 from twin.gateway import GatewayError
 from twin.gateway_catalog import Model
@@ -158,7 +158,7 @@ async def usage(request: Request):
 
 @router.post("/api/gateway/test/{task_type}")
 async def test_route(task_type: str, request: Request, body: ProbeInput | None = None):
-    with request.app.state.tools.session_factory() as session:
+    with request.app.state.sessions() as session:
         feature = read_feature(session, task_type)
         if feature is None:
             raise HTTPException(status_code=404, detail="没有这条模型路由。")

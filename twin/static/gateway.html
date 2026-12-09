@@ -57,7 +57,7 @@
 <body>
   <div class="admin-header"><div class="admin-frame">
     <a class="admin-brand" href="/">Twin</a>
-    <nav class="admin-nav" aria-label="管理入口"><a href="/" aria-current="page">管理首页</a><a href="/chat">AI 对话</a><a href="/content">内容管理</a><a href="/skills">Skills</a><a href="/tools">Tools 广场</a><a href="/mcp">MCP</a><a href="/api">API</a></nav>
+    <nav class="admin-nav" aria-label="管理入口"><a href="/" aria-current="page">管理首页</a><a href="/chat">AI 对话</a><a href="/content">内容管理</a><a href="/skills">Skills</a><a href="/setup">接入</a><a href="/mcp">MCP</a><a href="/api">API</a></nav>
   </div></div>
   <main class="admin-main admin-frame">
     <div class="intro">
@@ -73,7 +73,7 @@
               <div class="fields">
                 <label>显示名称<input name="label" required maxlength="80" placeholder="如 提取口播选题"></label>
                 <label>接口 ID<input name="id" required pattern="[a-z][a-z0-9_\-]{0,31}" placeholder="如 clip-ideas"></label>
-                <label>功能类型<select name="kind"><option value="chat">聊天与文本处理</option><option value="embedding">文本向量化</option><option value="tool">已注册工具</option></select></label>
+                <label>功能类型<select name="kind"><option value="chat">聊天与文本处理</option><option value="embedding">文本向量化</option></select></label>
                 <label>调用目标<select name="target" required></select></label>
                 <label class="full" id="prompt-label">模型指令（选填）<textarea name="system_prompt" rows="3" maxlength="8000" placeholder="如 从下文选出 3 个可写成口播稿的片段"></textarea></label>
                 <label><input name="enabled" type="checkbox" checked> 启用接口</label>
@@ -135,8 +135,8 @@
   </main>
   <script>
     const $ = id => document.getElementById(id);
-    const kindNames = {chat: '聊天', embedding: '向量化', tool: '工具'};
-    const catalog = {providers: [], models: [], tools: []};
+    const kindNames = {chat: '聊天', embedding: '向量化'};
+    const catalog = {providers: [], models: []};
     const field = (form, name) => $(form + '-form').elements.namedItem(name);
     const json = (method, body) => ({method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     const statusNames = {ready: '已连接', unavailable: '不可用', unconfigured: '待配置', unchecked: '待检测', disabled: '已停用', queued: '排队中', running: '运行中', retrying: '重试中', succeeded: '已完成', failed: '失败', cancelled: '已取消'};
@@ -193,15 +193,13 @@
 
     function updateFeatureChoices(existing) {
       const kind = field('feature', 'kind').value;
-      const eligible = kind === 'tool'
-        ? catalog.tools.filter(tool => tool.enabled && tool.allowed_callers.includes('workflow')).map(tool => ({id: tool.id, label: tool.name}))
-        : catalog.models.filter(model => !model.capabilities || model.capabilities.includes(kind));
+      const eligible = catalog.models.filter(model => !model.capabilities || model.capabilities.includes(kind));
       const target = field('feature', 'target');
       const previous = existing || target.value;
       if (previous && !eligible.some(item => item.id === previous)) {
         eligible.push({id: previous, label: previous + '（待检测）'});
       }
-      options(target, eligible, kind === 'tool' ? '选择可用于工作流的工具' : '选择模型');
+      options(target, eligible, '选择模型');
       if (previous) target.value = previous;
       $('prompt-label').hidden = kind !== 'chat';
     }
@@ -228,7 +226,7 @@
       if (form === 'feature') {
         field(form, 'kind').disabled = !!values.id;
         field(form, 'target').value = '';
-        updateFeatureChoices(values.model_id || values.tool_id);
+        updateFeatureChoices(values.model_id);
       }
       const editor = $(form + '-editor');
       editor.open = true;
@@ -269,14 +267,14 @@
       const row = node('tr');
       const cell = row.insertCell();
       cell.append(node('strong', '', feature.label), node('br'), node('code', '', feature.path));
-      row.append(node('td', '', feature.enabled ? (feature.model_id || feature.tool_id) : '已停用'));
+      row.append(node('td', '', feature.enabled ? feature.model_id : '已停用'));
       const actions = node('div', 'actions');
       actions.append(button('编辑', () => edit('feature', {...feature, id: feature.slug})));
       if (feature.enabled) {
         actions.append(button('测试', () => {
           activeSample = feature;
           $('sample-label').textContent = `测试 ${feature.label}`;
-          $('sample-text').placeholder = feature.kind === 'tool' ? '{"input": {}}' : '留空使用短样例';
+          $('sample-text').placeholder = '留空使用短样例';
           $('sample-text').value = '';
           $('sample-form').hidden = false;
           $('sample-text').focus();
@@ -307,7 +305,7 @@
       const kind = field('feature', 'kind').value;
       const target = field('feature', 'target').value;
       const values = {label: field('feature', 'label').value, kind, enabled: field('feature', 'enabled').checked,
-                      model_id: kind === 'tool' ? null : target, tool_id: kind === 'tool' ? target : null,
+                      model_id: target,
                       system_prompt: field('feature', 'system_prompt').value};
       const saved = await requestJSON('/api/features/' + encodeURIComponent(id), json('PUT', values));
       return {...saved, id: saved.slug};
@@ -330,16 +328,10 @@
       submit.disabled = true;
       result.textContent = '正在发送样例…';
       try {
-        if (feature.kind === 'tool') {
-          const task = await requestJSON(feature.path, json('POST', text ? JSON.parse(text) : {}));
-          result.replaceChildren('任务已提交。 ', node('a', '', '查看任务与结果'));
-          result.lastChild.href = '/api/tools/tasks/' + encodeURIComponent(task.id);
-        } else {
-          const outcome = await requestJSON('/api/gateway/test/' + encodeURIComponent(feature.slug),
-            text ? json('POST', {text}) : {method: 'POST'});
-          const answer = outcome.dimensions ? `${outcome.dimensions} 维向量` : (outcome.text || '模型已响应');
-          result.textContent = `${outcome.model} · ${outcome.duration_ms} ms · ${answer}`;
-        }
+        const outcome = await requestJSON('/api/gateway/test/' + encodeURIComponent(feature.slug),
+          text ? json('POST', {text}) : {method: 'POST'});
+        const answer = outcome.dimensions ? `${outcome.dimensions} 维向量` : (outcome.text || '模型已响应');
+        result.textContent = `${outcome.model} · ${outcome.duration_ms} ms · ${answer}`;
       } catch (error) {
         result.textContent = error.message;
       } finally {
@@ -362,11 +354,11 @@
     async function load(refresh = false) {
       $('refresh').disabled = true;
       try {
-        const [gateway, features, tasks, tools] = await Promise.all([
+        const [gateway, features, tasks] = await Promise.all([
           requestJSON('/api/gateway/status?refresh=' + refresh), requestJSON('/api/features'),
-          requestJSON('/api/tasks?limit=5'), requestJSON('/api/tools')
+          requestJSON('/api/tasks?limit=5')
         ]);
-        Object.assign(catalog, {providers: gateway.providers, models: gateway.models, tools, features});
+        Object.assign(catalog, {providers: gateway.providers, models: gateway.models, features});
         $('gateway-state').textContent = `${gateway.mode === 'embedded' ? '内置网关' : '外置网关'} · ${gateway.endpoint} · ${gateway.providers.filter(item => item.status === 'ready').length} 个服务已连接`;
         $('catalog-editors').hidden = gateway.mode !== 'embedded';
         showProviders(gateway.providers, gateway.mode === 'embedded');

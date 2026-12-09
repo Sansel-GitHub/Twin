@@ -7,6 +7,7 @@ try:
 
     load_dotenv()
 except ImportError:
+    # dotenv 是可选依赖；没装时环境变量由 shell 提供。
     pass
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,9 +25,9 @@ class Settings:
     local_chat_model: str
     local_embed_model: str
     cloud_chat_model: str
+    # 由 /setup 扫码后写入；不从环境变量读取，避免两套接入方式。
     feishu_app_id: str = ""
     feishu_app_secret: str = ""
-    feishu_verification_token: str = ""
     tools_token: str = ""
     feishu_owner_open_id: str = ""
     feishu_doc_folder_token: str = ""
@@ -40,6 +41,7 @@ class Settings:
     deepseek_api_key: str = ""
     cloud_chat_upstream_model: str = "deepseek-flash"
     skills_dir: Path = ROOT / "skills"
+    feishu_supervisor: bool = True
 
     @property
     def use_embedded_gateway(self) -> bool:
@@ -50,8 +52,9 @@ class Settings:
         return self.gateway_base_url.rstrip("/") in {"", LEGACY_GATEWAY_URL}
 
     @property
-    def tools_dir(self) -> Path:
-        return self.data_dir / "tools"
+    def artifacts_dir(self) -> Path:
+        """录音、图片、逐字稿的落盘位置；沿用旧目录名会误导维护者，所以放 data/artifacts。"""
+        return self.data_dir / "artifacts"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -75,11 +78,10 @@ class Settings:
                 "TWIN_LOCAL_EMBED_MODEL", "bge-m3"
             ),
             cloud_chat_model=os.getenv("TWIN_CLOUD_CHAT_MODEL", "deepseek-flash"),
-            feishu_app_id=os.getenv("FEISHU_APP_ID", ""),
-            feishu_app_secret=os.getenv("FEISHU_APP_SECRET", ""),
-            feishu_verification_token=os.getenv("FEISHU_VERIFICATION_TOKEN", ""),
+            feishu_app_id="",
+            feishu_app_secret="",
             tools_token=os.getenv("TWIN_TOOLS_TOKEN", ""),
-            feishu_owner_open_id=os.getenv("FEISHU_OWNER_OPEN_ID", ""),
+            feishu_owner_open_id="",
             feishu_doc_folder_token=os.getenv("FEISHU_DOC_FOLDER_TOKEN", ""),
             publish_target=os.getenv("TWIN_PUBLISH_TARGET", ""),
             draft_autopublish=os.getenv("TWIN_DRAFT_AUTOPUBLISH", "1").lower()
@@ -92,6 +94,8 @@ class Settings:
             deepseek_api_key=os.getenv("TWIN_DEEPSEEK_API_KEY", ""),
             cloud_chat_upstream_model=os.getenv("TWIN_CLOUD_CHAT_UPSTREAM_MODEL", "deepseek-flash"),
             skills_dir=Path(os.getenv("TWIN_SKILLS_DIR", str(ROOT / "skills"))).expanduser(),
+            feishu_supervisor=os.getenv("TWIN_FEISHU_SUPERVISOR", "1").lower()
+            not in ("0", "false", "no"),
         )
 
     def ensure_dirs(self) -> None:

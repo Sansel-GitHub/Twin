@@ -3,8 +3,8 @@ import time
 
 import pytest
 
-from twin.content import MCP_TRANSCRIBE_TASK
 from twin.models import Task
+from twin.task_types import MCP_TRANSCRIBE_TASK
 
 AUTH = {"Authorization": "Bearer test-tools-token"}
 
@@ -23,7 +23,7 @@ def wait_for(client, path, predicate, timeout=10):
 
 
 def publish_content(app, task_id, text="这是一条测试内容，用来验证我的创作。"):
-    artifact_id = app.state.tools.artifacts.write_text(task_id, 1, "transcript", text)
+    artifact_id = app.state.artifacts.write_text(task_id, 1, "transcript", text)
     output = {
         "artifacts": {"transcript": artifact_id},
         "content": {
@@ -34,7 +34,7 @@ def publish_content(app, task_id, text="这是一条测试内容，用来验证�
             "duration_seconds": 2,
         },
     }
-    with app.state.tools.session_factory() as session:
+    with app.state.sessions() as session:
         session.add(Task(id=task_id, type=MCP_TRANSCRIBE_TASK, status="succeeded", stage="done",
                          title="测试视频", attempts=1,
                          input_json=json.dumps({"source_type": "link", "source": "https://example.com/video",

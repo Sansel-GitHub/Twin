@@ -21,7 +21,8 @@ from sqlalchemy.orm import Session
 from twin.collections import BY_KEY, read_tags
 from twin.models import ContentCreation, ContentDraft, ContentRecord, Task
 from twin.skills.registry import SkillError
-from twin.skills.service import SKILL_TASK_TYPE, SkillService
+from twin.skills.service import SkillService
+from twin.task_types import SKILL_TASK_TYPE
 
 logger = logging.getLogger("twin.drafts")
 

@@ -1,17 +1,26 @@
 # P0 飞书录音联调
 
+## 0. 扫码接入（推荐）
+
+打开 [接入页](http://127.0.0.1:2345/setup)，点「生成飞书二维码」，用手机飞书扫码并在确认页点确认。Twin 会自动：
+
+1. 在扫码人的飞书租户里创建「Twin 数字分身」应用；
+2. 预置收发消息、文件资源、云文档所需权限，以及 `im.message.receive_v1` 事件（WebSocket 长连接，不需要公网地址）；
+3. 把 App ID / Secret 加密保存到本机（`data/.connector.key` 是唯一解密钥匙，别丢），并把扫码人设为唯一 owner；
+4. 验证凭据，并尝试给扫码人发一条测试消息。
+
+如果企业要求管理员审核权限，确认页会显示；审核通过后消息能力才生效。企业若禁止成员创建应用，扫码会被拒绝——Twin 不再支持手工填凭据，需要管理员放开权限或换一个租户。Twin 一次申请飞书官方智能体应用的完整权限清单（消息、云文档、卡片、通讯录基础信息等），避免后续加功能再补权限；确认页可以逐项核对。
+接入后飞书长连接会自动重载新凭据（约 2 秒），不需要重启任何进程。
+
+### 权限不足时
+
+图片/文件下载报 `99991672`，说明应用缺少消息读取权限（`im:message:readonly` 等）。打开 `/setup` 点「补充权限」，用同一个账号扫码确认；确认页会列出新增权限，确认后重新发图片即可。
+
+如果自动发布草稿报 `1770040`，说明配置的云文档文件夹只授权给了旧应用。Twin 会自动改在应用自己的云空间建文档并回传链接；想继续用原文件夹，需要在飞书里把该文件夹共享给新应用。
+
 本人在手机飞书单聊发一份录音。Twin 保存任务、回复接收确认，Mac mini 下载音频后通过 MCP Client 调用 infomcp 的 `process`，完成后在原消息下回传可打开的逐字稿附件。Mac mini 上的 [内容管理](http://127.0.0.1:2345/content) 会展示转写后的文字和流量分析；[转写任务](http://127.0.0.1:2345/feishu/tasks) 可以看进度、下载原始录音和逐字稿，以及重试失败的任务。
 
-## 1. 准备飞书自建应用
-
-1. 在飞书开放平台创建自建应用，打开机器人能力，把应用可用范围设为本人。
-2. 开通接收单聊消息（`im:message.p2p_msg:readonly`）、读取和上传文件资源（`im:resource`）和以应用身份发送消息（`im:message:send_as_bot`）。按开放平台提示补充应用身份调用附件下载和回复所需权限。
-3. 在 Mac mini 的 `.env` 中填写 `FEISHU_APP_ID` 和 `FEISHU_APP_SECRET`。启动 `python -m twin.feishu --identify` 后，在开发者后台选择使用长连接接收事件，订阅 `im.message.receive_v1`，发布应用。
-4. 在手机单聊给机器人发一条简单消息。终端会输出你的 `FEISHU_OWNER_OPEN_ID`。把它填进 `.env`，退出识别进程。识别模式只输出单聊发送者的 ID。
-
-[飞书机器人权限与发布](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/guide/faq) · [飞书长连接](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/event-subscription-guide)
-
-## 2. 接入 infomcp 并启动服务
+## 1. 接入 infomcp 并启动服务
 
 转写不再注册本地工具包，而是走 MCP Client：
 
@@ -21,19 +30,15 @@
 
 安装依赖见项目 [README](../README.md)；infomcp 自己的 `ffmpeg`、模型和 venv 见 [info-mcp README](../../mcp-collection/info-mcp/README.md)。
 
-在同一工作目录用两个终端启动，两个进程共用 `.env` 中的数据目录和 SQLite 文件。
+Twin 启动时会自动拉起飞书连接器监督进程（`TWIN_FEISHU_SUPERVISOR=0` 可关），只需要一个进程：
 
 ```bash
 uvicorn twin.main:app --host 127.0.0.1 --port 2345
 ```
 
-```bash
-python -m twin.feishu
-```
+事件只走 WebSocket 长连接，由 SDK 向飞书发起，不再有 HTTP 回调入口；只接受扫码接入的那个人的单聊消息。
 
-长连接由 SDK 向飞书发起。`POST /feishu/events` 另支持明文 HTTP 事件回调，配置 `FEISHU_VERIFICATION_TOKEN` 后启用。两个入口都只接受配置的 `open_id` 的单聊消息。
-
-## 3. 手机验收
+## 2. 手机验收
 
 1. 先发一段短 `.m4a` 或 `.mp3` 文件。确认收到接收提示和逐字稿附件，在手机打开后能看到时间戳。
 2. 再发一段约 50 MB 的真实录音。比较原录音与逐字稿，记录转写总耗时，并在 [转写任务](http://127.0.0.1:2345/feishu/tasks) 确认两份文件都可下载。

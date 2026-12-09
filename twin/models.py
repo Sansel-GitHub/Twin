@@ -1,19 +1,16 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from twin.clock import utc_now
 from twin.db import Base
 
 
 def _uuid() -> str:
     return uuid.uuid4().hex
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class Task(Base):
@@ -28,8 +25,8 @@ class Task(Base):
     output_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now, onupdate=utc_now)
 
 
 class Item(Base):
@@ -49,8 +46,8 @@ class Item(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="received", index=True)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="", index=True)
     meta_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now, onupdate=utc_now)
 
 
 class Chunk(Base):
@@ -66,7 +63,7 @@ class Chunk(Base):
     char_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     embedding_model: Mapped[str] = mapped_column(String(100), nullable=False, default="")
     point_id: Mapped[str] = mapped_column(String(64), nullable=False, default="", index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
 
 
 class ModelRoute(Base):
@@ -77,7 +74,7 @@ class ModelRoute(Base):
     primary_model: Mapped[str] = mapped_column(String(100), nullable=False)
     fallback_models: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     params_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now, onupdate=utc_now)
 
 
 class GatewayCall(Base):
@@ -92,7 +89,7 @@ class GatewayCall(Base):
     prompt_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     completion_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     total_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
 
 
 class GatewayFeature(Base):
@@ -101,7 +98,6 @@ class GatewayFeature(Base):
     slug: Mapped[str] = mapped_column(String(32), primary_key=True)
     label: Mapped[str] = mapped_column(String(80), nullable=False)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
-    tool_id: Mapped[Optional[str]] = mapped_column(String(90), nullable=True)
     system_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
@@ -127,7 +123,7 @@ class StructureCard(Base):
     hypothesis: Mapped[str] = mapped_column(Text, nullable=False, default="")
     # candidate | active | retired
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="candidate")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
 
 
 class Brief(Base):
@@ -144,7 +140,7 @@ class Brief(Base):
     evidence_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     content: Mapped[str] = mapped_column(Text, nullable=False, default="")
     path: Mapped[str] = mapped_column(String(500), nullable=False, default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
 
 
 class ContentRecord(Base):
@@ -164,7 +160,7 @@ class ContentRecord(Base):
     preview: Mapped[str] = mapped_column(Text, nullable=False, default="")
     char_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    source_time: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, index=True)
+    source_time: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now, index=True)
     # pending | running | succeeded | failed
     analysis_status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", index=True)
     analysis_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
@@ -174,8 +170,8 @@ class ContentRecord(Base):
     analysis_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     analysis_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     analysis_task_id: Mapped[str] = mapped_column(String(32), nullable=False, default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now, onupdate=utc_now)
 
 
 class MCPServer(Base):
@@ -198,8 +194,8 @@ class MCPServer(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="unchecked")
     last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     tools_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now, onupdate=utc_now)
 
 
 class ContentCreation(Base):
@@ -215,8 +211,8 @@ class ContentCreation(Base):
     favorites: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     comments: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     metrics_updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now, onupdate=utc_now)
 
 
 class Conversation(Base):
@@ -227,8 +223,8 @@ class Conversation(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
     title: Mapped[str] = mapped_column(String(200), nullable=False, default="新对话")
     model: Mapped[str] = mapped_column(String(100), nullable=False, default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now, onupdate=utc_now)
 
 
 class ChatMessage(Base):
@@ -240,7 +236,7 @@ class ChatMessage(Base):
     conversation_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     role: Mapped[str] = mapped_column(String(16), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
 
 
 class ChatAttachment(Base):
@@ -259,7 +255,7 @@ class ChatAttachment(Base):
     transcript: Mapped[str] = mapped_column(Text, nullable=False, default="")
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
 
 
 class ContentDraft(Base):
@@ -282,5 +278,17 @@ class ContentDraft(Base):
     published_url: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
     published_provider: Mapped[str] = mapped_column(String(40), nullable=False, default="")
     published_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now, onupdate=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now, onupdate=utc_now)
+
+class ConnectorCredential(Base):
+    """外部连接器的凭据；Secret 加密后落库，环境变量只做兜底。"""
+
+    __tablename__ = "connector_credentials"
+
+    platform: Mapped[str] = mapped_column(String(32), primary_key=True)
+    app_id: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    secret_enc: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    owner_open_id: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now, onupdate=utc_now)

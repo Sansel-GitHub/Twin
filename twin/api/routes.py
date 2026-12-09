@@ -6,11 +6,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from twin.api.tools import require_owner
+from twin.api.auth import require_owner
 from twin.db import get_session
 from twin.models import ModelRoute
 
-router = APIRouter(prefix="/api/routes", tags=["routes"])
+router = APIRouter(prefix="/api/routes", tags=["routes"], dependencies=[Depends(require_owner)])
 
 
 class RouteUpdate(BaseModel):

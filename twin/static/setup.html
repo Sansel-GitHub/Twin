@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>接入飞书 · Twin</title>
+  <link rel="stylesheet" href="/static/admin.css">
+  <script src="/static/admin.js"></script>
+  <style>
+    :root { color-scheme: light dark; --background: #f6f7f4; --panel: #fff; --ink: #202b28; --muted: #52615c; --line: #d9e1da; --good: #136642; --warn: #9b4c1a; }
+    @media (prefers-color-scheme: dark) { :root { --background: #17201d; --panel: #212b27; --ink: #ecf3ee; --muted: #b3c2b7; --line: #45524a; --good: #8cdfb0; --warn: #ffb584; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--background); color: var(--ink); font: 15px/1.6 system-ui, sans-serif; }
+    header.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    h1 { margin: 0; font-size: clamp(26px, 4vw, 37px); letter-spacing: -.04em; }
+    p { margin: 8px 0 16px; color: var(--muted); }
+    button { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); cursor: pointer; padding: 8px 16px; font: inherit; }
+    button.primary { border-color: var(--good); color: var(--good); }
+    .grid { display: grid; grid-template-columns: 340px 1fr; gap: 22px; align-items: start; }
+    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+    .card { border: 1px solid var(--line); border-radius: 13px; background: var(--panel); padding: 18px; }
+    .qr { display: grid; place-items: center; min-height: 260px; border: 1px dashed var(--line); border-radius: 10px; padding: 10px; }
+    .qr svg { width: 240px; height: 240px; }
+    .state { font-weight: 600; }
+    .state.ok { color: var(--good); }
+    .state.warn { color: var(--warn); }
+    .hint { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+    .warnings { margin: 12px 0 0; padding-left: 18px; color: var(--warn); }
+    code { background: color-mix(in srgb, var(--line) 35%, transparent); padding: 1px 6px; border-radius: 5px; }
+  </style>
+</head>
+<body>
+  <div class="admin-header"><div class="admin-frame">
+    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/chat">AI 对话</a><a href="/content">内容管理</a><a href="/skills">Skills</a><a href="/setup" aria-current="page">接入</a><a href="/mcp">MCP</a><a href="/api">API</a></nav>
+  </div></div>
+  <main class="admin-main admin-frame">
+    <header class="page-head">
+      <div><h1>接入飞书</h1><p>用飞书扫码，Twin 会自动创建应用、申请所需权限并订阅消息事件。</p></div>
+    </header>
+    <div class="grid">
+      <section class="card">
+        <div id="qr" class="qr"><p>点下方按钮生成二维码</p></div>
+        <p id="qr-link" class="hint"></p>
+        <button id="start" class="primary" type="button">生成飞书二维码</button>
+      </section>
+      <section class="card">
+        <p id="status-line" class="state">正在读取连接状态…</p>
+        <p id="status-detail" class="hint"></p>
+        <ul id="warnings" class="warnings" hidden></ul>
+        <p class="hint">一次申请飞书智能体应用的完整权限清单（消息、云文档、卡片、通讯录基础信息等），避免以后加功能再补权限；确认页会列出全部条目。</p>
+        <button id="repair" type="button" hidden>补充权限</button>
+        <button id="disconnect" type="button" hidden>断开飞书</button>
+      </section>
+    </div>
+  </main>
+  <script>
+    const { node, requestJSON } = Admin;
+    const qrBox = document.getElementById('qr');
+    const qrLink = document.getElementById('qr-link');
+    const statusLine = document.getElementById('status-line');
+    const statusDetail = document.getElementById('status-detail');
+    const warnings = document.getElementById('warnings');
+    const disconnect = document.getElementById('disconnect');
+    const repair = document.getElementById('repair');
+    let sessionId = '';
+    let timer = 0;
+
+    function render(state) {
+      if (state.qr_svg) {
+        // 二维码 SVG 由服务端用 qrcode 生成，内容只有飞书返回的授权链接。
+        qrBox.innerHTML = state.qr_svg;
+      }
+      if (state.url) {
+        const link = node('a', '', '扫码失败时，在飞书中打开授权链接');
+        link.href = state.url;
+        link.target = '_blank';
+        link.rel = 'noreferrer noopener';
+        qrLink.replaceChildren(link);
+      } else {
+        qrLink.replaceChildren();
+      }
+      statusLine.textContent = state.message || state.status;
+      statusLine.className = 'state ' + (state.status === 'created' ? 'ok' : state.status === 'error' ? 'warn' : '');
+      const parts = [];
+      if (state.app_id) parts.push('App ID：' + state.app_id);
+      if (state.bot_name) parts.push('机器人：' + state.bot_name);
+      if (state.expires_in) parts.push('二维码有效期约 ' + Math.round(state.expires_in / 60) + ' 分钟');
+      if (state.restart && state.restart.hint) parts.push(state.restart.hint);
+      statusDetail.textContent = parts.join(' · ');
+      warnings.hidden = !(state.warnings && state.warnings.length);
+      warnings.replaceChildren(...(state.warnings || []).map(text => node('li', '', text)));
+      disconnect.hidden = state.status !== 'created';
+      repair.hidden = state.status !== 'created';
+      if (state.status === 'created' || state.status === 'error') {
+        clearInterval(timer);
+        timer = 0;
+      }
+    }
+
+    async function loadStatus() {
+      try {
+        const state = await requestJSON('/api/connectors/feishu/status');
+        if (state.configured) {
+          statusLine.textContent = '飞书已连接';
+          statusLine.className = 'state ok';
+          statusDetail.textContent = 'App ID：' + state.app_id +
+            (state.source === 'environment'
+              ? ' · 凭据保存在本机加密存储'
+              : ' · 凭据保存在本机加密存储');
+          disconnect.hidden = false;
+          repair.hidden = false;
+        } else {
+          statusLine.textContent = '尚未连接飞书';
+          statusDetail.textContent = '扫码后会自动创建应用并写入凭据。';
+        }
+      } catch (error) {
+        statusLine.textContent = '读取状态失败：' + error.message;
+      }
+    }
+
+    document.getElementById('start').addEventListener('click', async () => {
+      clearInterval(timer);
+      qrBox.replaceChildren(node('p', '', '正在向飞书申请二维码…'));
+      try {
+        const state = await requestJSON('/api/connectors/feishu/register', {method: 'POST'});
+        sessionId = state.session_id;
+        render(state);
+        timer = setInterval(async () => {
+          if (!sessionId) return;
+          try {
+            const current = await requestJSON('/api/connectors/feishu/register/' + encodeURIComponent(sessionId));
+            render(current);
+          } catch (error) {
+            statusLine.textContent = '查询状态失败：' + error.message;
+          }
+        }, 1200);
+      } catch (error) {
+        statusLine.textContent = '生成二维码失败：' + error.message;
+      }
+    });
+
+    function watchRegistration(state) {
+      sessionId = state.session_id;
+      render(state);
+      clearInterval(timer);
+      timer = setInterval(async () => {
+        if (!sessionId) return;
+        try {
+          render(await requestJSON('/api/connectors/feishu/register/' + encodeURIComponent(sessionId)));
+        } catch (error) {
+          statusLine.textContent = '查询状态失败：' + error.message;
+        }
+      }, 1200);
+    }
+
+    repair.addEventListener('click', async () => {
+      qrBox.replaceChildren(node('p', '', '正在向飞书申请补充权限…'));
+      try {
+        watchRegistration(await requestJSON('/api/connectors/feishu/repair', {method: 'POST'}));
+      } catch (error) {
+        statusLine.textContent = '生成补充权限二维码失败：' + error.message;
+      }
+    });
+
+    disconnect.addEventListener('click', async () => {
+      if (!confirm('断开后 Twin 将停止接收飞书消息，确定吗？')) return;
+      try {
+        await requestJSON('/api/connectors/feishu', {method: 'DELETE'});
+        disconnect.hidden = true;
+        qrBox.replaceChildren(node('p', '', '已断开'));
+        await loadStatus();
+      } catch (error) {
+        statusLine.textContent = '断开失败：' + error.message;
+      }
+    });
+
+    loadStatus();
+  </script>
+</body>
+</html>

@@ -148,14 +148,6 @@ def build():
         return data
 
     @mcp.tool()
-    def tools_list() -> list:
-        """列出 Twin 已注册的本地工具、版本、可用状态和允许的调用方。"""
-        data = _request("GET", "/api/tools")
-        if not isinstance(data, list):
-            return [data]
-        return data
-
-    @mcp.tool()
     def creation_list(sort: str = "published") -> dict:
         """列出「我的创作」集合的内容、平台数据与互动率。
 

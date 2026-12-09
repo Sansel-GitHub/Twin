@@ -80,3 +80,34 @@ test('requestAny 按 content-type 返回 JSON 或文本', async () => {
     },
   );
 });
+
+test('Markdown 渲染先转义原文，脚本不会变成标签', () => {
+  const html = Admin.markdown('# 标题\n\n<script>alert(1)</script>');
+  assert.match(html, /<h2>标题<\/h2>/);
+  assert.ok(!html.includes('<script>'));
+  assert.match(html, /&lt;script&gt;/);
+});
+
+test('Markdown 只放行 http(s) 链接，javascript: 只留文字', () => {
+  const html = Admin.markdown('[点我](javascript:alert(1)) [官网](https://example.com/a?b=1)');
+  assert.ok(!html.includes('javascript:'));
+  assert.match(html, /<a href="https:\/\/example\.com\/a\?b=1"/);
+});
+
+test('Markdown 渲染图片、标题和列表', () => {
+  const html = Admin.markdown('## 小节\n\n- 一\n- 二\n\n![](https://pbs.twimg.com/media/a.jpg)');
+  assert.match(html, /<h3>小节<\/h3>/);
+  assert.match(html, /<li>一<\/li>/);
+  assert.match(html, /<img src="https:\/\/pbs\.twimg\.com\/media\/a\.jpg"[^>]*loading="lazy">/);
+});
+
+test('Markdown 代码块保留原文且仍然转义', () => {
+  const html = Admin.markdown('```\n预算 = 10 * 20\n<b>\n```');
+  assert.match(html, /<pre><code>预算 = 10 \* 20\n&lt;b&gt;<\/code><\/pre>/);
+});
+
+test('isMarkdown 认标题和图片语法，不误判逐字稿', () => {
+  assert.equal(Admin.isMarkdown('## 标题\n正文'), true);
+  assert.equal(Admin.isMarkdown('![](https://x.com/a.png)'), true);
+  assert.equal(Admin.isMarkdown('[00:01 - 00:09] 这是一段逐字稿'), false);
+});

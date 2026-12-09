@@ -15,6 +15,7 @@ from typing import Any, Dict, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from twin.artifacts import ArtifactError, ArtifactStore
 from twin.models import Task
 from twin.skills.registry import (
     SkillError,
@@ -23,11 +24,9 @@ from twin.skills.registry import (
     validate_input,
 )
 from twin.skills.runner import SkillExecutionError, SkillRunner
+from twin.task_types import SKILL_TASK_TYPE
 from twin.tasks import TaskService
-from twin.tools.artifacts import ArtifactStore
-from twin.tools.registry import ToolError
 
-SKILL_TASK_TYPE = "skill.run"
 MAX_INLINE_TEXT = 2_000_000
 logger = logging.getLogger(__name__)
 
@@ -53,7 +52,7 @@ class SkillService:
         if artifact_id:
             try:
                 self.artifacts.path(artifact_id)
-            except ToolError as exc:
+            except ArtifactError as exc:
                 raise SkillError("skill input artifact is missing") from exc
         payload = {
             "skill_id": skill_id,
@@ -186,7 +185,7 @@ class SkillService:
                     json.dumps(result, ensure_ascii=False, indent=2),
                     filename="analysis.json",
                 )
-            except (ToolError, OSError):
+            except (ArtifactError, OSError):
                 logger.warning("could not write skill result artifact for %s", task.id, exc_info=True)
             output = {
                 "output": result,

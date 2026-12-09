@@ -1,4 +1,4 @@
-# 模块清单 —— 后台配置页与维护员知识库的共同依据（PRD 第三节第 8 条）
+# 模块清单 —— 维护者与 Agent 共用的模块地图；check_conventions 会检查它覆盖 twin/ 下每个顶层模块（PRD 第三节第 8 条）
 project: twin
 version: 0.1.0
 modules:
@@ -42,11 +42,6 @@ modules:
     entry: twin/knowledge.py
     config_keys: [TWIN_QDRANT_PATH, TWIN_LOCAL_EMBED_MODEL]
     depends: [gateway]
-  - id: tools
-    purpose: 本地工具登记、状态检查、文件产物、持久化任务执行
-    entry: twin/tools
-    config_keys: [TWIN_DATA_DIR, TWIN_TOOLS_TOKEN]
-    depends: [db, tasks]
   - id: skills
     purpose: Skill 注册表、通用提示词执行器与 skill.run 任务队列；判断方法和模型调用分离
     entry: twin/skills
@@ -56,12 +51,12 @@ modules:
     purpose: 共享内容入库：Feishu 和 Web 对话都通过它把 MCP 文字变成 mcp.transcribe 内容任务
     entry: twin/ingest.py
     config_keys: [TWIN_TRANSCRIBE_SERVER]
-    depends: [tools, mcp_client, content]
+    depends: [artifacts, mcp_client, content]
   - id: feishu
     purpose: 飞书长连接收件、录音下载、通过共享入库服务和按阶段回传
     entry: twin/feishu
     config_keys: [FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID, FEISHU_VERIFICATION_TOKEN, TWIN_TRANSCRIBE_SERVER]
-    depends: [tools, tasks, db, mcp_client, ingest]
+    depends: [artifacts, tasks, db, mcp_client, ingest]
   - id: chat
     purpose: Web AI 对话会话、消息、SSE 流式回复；会话与飞书解耦，内容通过共享入库服务进入内容管理
     entry: twin/chat.py
@@ -81,12 +76,12 @@ modules:
     purpose: 收拢本机 MCP 文本、自动排队 content.traffic Skill、按集合筛选和打标
     entry: twin/content.py
     config_keys: [TWIN_CONTENT_ANALYSIS]
-    depends: [tools, models, feishu, skills, collections]
+    depends: [artifacts, models, feishu, skills, collections]
   - id: api
-    purpose: HTTP 接口（健康、任务、路由、事件、内容管理、Skills、飞书、Tools 广场、API/MCP 页面）
+    purpose: HTTP 接口（健康、任务、路由、事件、内容管理、Skills、飞书、产物、API/MCP 页面）
     entry: twin/api
     config_keys: [FEISHU_VERIFICATION_TOKEN]
-    depends: [tasks, gateway, model_gateway, knowledge, tools, feishu, content, collections, collection_service, skills]
+    depends: [tasks, gateway, model_gateway, knowledge, artifacts, feishu, content, collections, collection_service, skills]
   - id: creation
     purpose: 我的创作数据（平台指标）与未来 Agent 的读写接口；成员关系复用 collections
     entry: twin/creation.py
@@ -107,3 +102,69 @@ modules:
     entry: twin/main.py
     config_keys: []
     depends: [api]
+
+  - id: task_types
+    purpose: 任务类型常量；飞书收件、内容入库、Skills、Tools 与任务页共用，避免领域层反向依赖适配器
+    entry: twin/task_types.py
+    config_keys: []
+    depends: []
+  - id: text
+    purpose: 跨模块共用的文本规则：链接提取、逐字稿时间戳清理、单行清洗
+    entry: twin/text.py
+    config_keys: []
+    depends: []
+  - id: chat_media
+    purpose: Web 对话附件与链接处理：图片 OCR、音视频转写、链接转写，并交给共享入库
+    entry: twin/chat_media.py
+    config_keys: []
+    depends: [ingest, models, text, artifacts]
+  - id: drafts
+    purpose: 草稿灵感拆解：被标成草稿的内容自动跑「闪光点 + 初稿」，复用 Skills 执行器
+    entry: twin/drafts.py
+    config_keys: []
+    depends: [collections, models, skills, task_types]
+  - id: publish
+    purpose: 草稿初稿发布编排；只依赖 Publisher 协议，具体文档系统在 feishu/publish 等适配器里
+    entry: twin/publish.py
+    config_keys: [TWIN_PUBLISH_TARGET, TWIN_DRAFT_AUTOPUBLISH]
+    depends: [drafts, text]
+  - id: features
+    purpose: 网关功能开关与模型路由的读写
+    entry: twin/features.py
+    config_keys: []
+    depends: [models]
+  - id: gateway_catalog
+    purpose: 模型目录的读取、覆盖与落盘锁
+    entry: twin/gateway_catalog.py
+    config_keys: []
+    depends: [config]
+  - id: mcp_catalog
+    purpose: Twin 对外 MCP Server 的工具清单（管理页直接读取，不依赖 mcp 包）
+    entry: twin/mcp_catalog.py
+    config_keys: []
+    depends: []
+  - id: brief
+    purpose: 写作简报装配（PRD v0.3 §5.2）：立场、卡片、知识库检索与 Brief 落库
+    entry: twin/brief
+    config_keys: [TWIN_SKILLS_DIR]
+    depends: [config, gateway, knowledge, models]
+  - id: corpus
+    purpose: 语料清洗、分块、导入与检索（PRD v0.3 §4 / §5）；CLI 入口
+    entry: twin/corpus
+    config_keys: [TWIN_QDRANT_PATH, TWIN_LOCAL_EMBED_MODEL]
+    depends: [config, db, gateway, knowledge, models]
+  - id: clock
+    purpose: 统一的 UTC 时间来源；数据库一律存 naive UTC，展示层再转本地时区
+    entry: twin/clock.py
+    config_keys: []
+    depends: []
+  - id: artifacts
+    purpose: 任务产物的上传、写入与取回；录音、图片、逐字稿的共同底座
+    entry: twin/artifacts.py
+    config_keys: [TWIN_DATA_DIR]
+    depends: []
+  - id: connectors
+    purpose: 外部连接器的凭据加密存储与飞书扫码注册入口
+    entry: twin/connectors
+    config_keys: [FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID]
+    depends: [db, models]

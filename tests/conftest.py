@@ -16,6 +16,7 @@ def settings(tmp_path):
         local_chat_model="local-chat",
         local_embed_model="local-embed",
         cloud_chat_model="cloud-chat",
+        feishu_supervisor=False,
     )
 
 
@@ -26,3 +27,10 @@ def client(settings):
     app = create_app(settings)
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture()
+def authenticated(client, settings):
+    settings.tools_token = "test-tools-token"
+    client.headers.update({"Authorization": "Bearer test-tools-token"})
+    return client

@@ -23,7 +23,6 @@ def describe(slug: str, feature: GatewayFeature | None, route: ModelRoute | None
         "kind": feature.kind if feature else kind,
         "enabled": feature.enabled if feature else True,
         "system_prompt": feature.system_prompt if feature else "",
-        "tool_id": feature.tool_id if feature else None,
         "model_id": route.primary_model if route else None,
         "params": json.loads(route.params_json or "{}") if route else {},
         "path": f"/api/features/{slug}/run",
@@ -47,15 +46,13 @@ def save_feature(session: Session, slug: str, values: dict) -> dict:
     if entry is None:
         entry = GatewayFeature(slug=slug)
         session.add(entry)
-    for key in ("label", "kind", "tool_id", "system_prompt", "enabled"):
+    for key in ("label", "kind", "system_prompt", "enabled"):
         setattr(entry, key, values[key])
 
-    route = None
-    if entry.kind != "tool":
-        route = session.scalar(select(ModelRoute).where(ModelRoute.task_type == slug))
-        if route is None:
-            route = ModelRoute(task_type=slug)
-            session.add(route)
-        route.primary_model = values["model_id"]
+    route = session.scalar(select(ModelRoute).where(ModelRoute.task_type == slug))
+    if route is None:
+        route = ModelRoute(task_type=slug)
+        session.add(route)
+    route.primary_model = values["model_id"]
     session.commit()
     return describe(slug, entry, route)

@@ -28,6 +28,7 @@ class EventBus:
         try:
             self._queues[channel].remove(queue)
         except ValueError:
+            # 重复退订是允许的：连接关闭和清理可能各调一次，不该抛给调用方。
             pass
 
     async def publish(self, channel: str, event: Dict[str, Any]) -> None:

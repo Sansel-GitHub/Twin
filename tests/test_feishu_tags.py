@@ -3,8 +3,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from twin.feishu.inbox import LINK_TASK, PUBLISH_TASK, RECORDING_TASK, TAG_TASK, TEXT_TASK, build_task, split_tags
+from twin.feishu.inbox import build_task, split_tags
 from twin.models import ContentRecord, Task
+from twin.task_types import LINK_TASK, PUBLISH_TASK, RECORDING_TASK, TAG_TASK, TEXT_TASK
 
 AUTH = {"Authorization": "Bearer test-tools-token"}
 
@@ -42,10 +43,10 @@ def tagged_app(settings, tmp_path):
 
     settings.tools_token = "test-tools-token"
     app = create_app(settings)
-    artifact_id = app.state.tools.artifacts.write_text(
+    artifact_id = app.state.artifacts.write_text(
         "d" * 32, 1, "transcript", "一段用来打标的测试内容。")
-    path = app.state.tools.artifacts.path(artifact_id)
-    with app.state.tools.session_factory() as session:
+    path = app.state.artifacts.path(artifact_id)
+    with app.state.sessions() as session:
         session.add(ContentRecord(
             id="d" * 32, source_type="link", title="测试视频", detail="example.com",
             source_url="https://example.com", text_artifact_id=artifact_id,
@@ -87,7 +88,7 @@ async def test_workflow_applies_tags_once_the_content_exists(tagged_app):
 def test_tag_command_waits_while_a_transcription_is_running(tagged_app):
     app = tagged_app
     with TestClient(app, headers=AUTH):
-        with app.state.tools.session_factory() as session:
+        with app.state.sessions() as session:
             session.add(Task(id="f" * 32, type=RECORDING_TASK, status="running",
                              stage="transcribe", title="转写中的录音", attempts=1))
             session.commit()
@@ -126,7 +127,7 @@ async def test_text_draft_is_stored_tagged_and_queued(tagged_app):
                     attempts=1, input_json=json.dumps(
                         {"message_id": "m9", "text": " 一句还没成稿的想法 ", "tags": ["draft"]},
                         ensure_ascii=False))
-        with app.state.tools.session_factory() as session:
+        with app.state.sessions() as session:
             session.add(task)
             session.commit()
         await workflow._store_text(task, json.loads(task.input_json))

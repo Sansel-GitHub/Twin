@@ -9,27 +9,11 @@ Twin 现在同时是 MCP 的**服务端**和**客户端**：
 
 两者互不影响；内容管理自动分析链路不变。
 
-## 先搞清楚：Tools 广场是怎么读工具的
+## 内容处理链路
 
-Tools 广场不是 MCP。它读的是 Twin 自己的本地工具包。转写/OCR 已经移出去，由 MCP Client 调 infomcp。
-内容流量分析已经迁到 Skill 层（见 `/skills` 与 [内容管理与流量分析](content-analysis.md)），不再走 Tools 广场。
-
-```text
-data/tools/catalog/<tool-id>.json        # 版本、启用状态、允许的调用方
-        ↓
-data/tools/bundles/<tool-id>/<version>/  # tool.json + run.py
-        ↓
-task(type=tool.run)                      # 一次工具任务
-        ↓
-run.py 从 stdin 读 JSON，产物写到 output_dir，Twin 归档成 artifact
-```
-
-工具包适合 Twin 内部需要「文件进、产物出、可重试」的流水线。
-**MCP 是另一条入口**：外部 MCP Server 有自己的进程和工具协议，Twin 通过 MCP Client 连接它，
-发现工具并调用。它不需要改 Twin 的代码，适合可插拔的外部服务。
-
-2026-12 的调整把三份 infomcp 本地适配器（`audio.transcribe` / `media.transcribe_link` / `image.ocr`）从 Tools 广场移除了。
-现在录音、视频链接、图片的转写/OCR 统一走 MCP Client 的 infomcp，不再维护两套入口。
+Twin 自己不再维护本地工具包。录音、视频链接、图片的转写/OCR 走 MCP Client 调 infomcp，
+X 长文走 xinfo，抖音链接走 douyin；内容流量分析在 Skill 层（见 [内容管理与流量分析](content-analysis.md)）。
+外部 MCP 的调用约定是「输入一次、产出文字或文件」，Twin 把结果归档成 artifact 再入库。
 
 ## Twin 作为 MCP Server
 
@@ -54,7 +38,6 @@ run.py 从 stdin 读 JSON，产物写到 output_dir，Twin 归档成 artifact
 | `collection_items` | 读取一个集合的内容与汇总 |
 | `collection_tag` | 把内容加入或移出一个集合 |
 | `task_list` | 列出最近任务 |
-| `tools_list` | 列出 Twin 已注册本地工具 |
 | `creation_list` | 读「我的创作」集合、平台指标与互动率 |
 | `creation_tag` | 给内容打「我的创作」「草稿灵感」或其它标签 |
 | `creation_metrics` | 回写播放、点赞、收藏、评论、发布时间 |
@@ -139,6 +122,24 @@ yt-dlp 直接下抖音音轨会被判 403，douyin MCP 改为用 Chrome 打开�
 其它链接、录音、图片仍走 `TWIN_TRANSCRIBE_SERVER` 的 `process`。分流只看链接主机名，不看服务名称，
 所以服务在 `/mcp` 页必须登记为 `douyin`。
 
+X / Twitter 长文由 **xinfo** 解析成图文 Markdown：
+
+| 项 | 值 |
+|---|---|
+| 传输 | stdio |
+| 命令 | `/Users/sanselbot/Desktop/Xinfo/.venv/bin/python` |
+| 参数 | `["-m", "xinfo.server"]` |
+| 工作目录 | `/Users/sanselbot/Desktop/Xinfo` |
+
+工具 `x_article`：`{"share": "<帖子链接或含链接的分享文案>"}`，返回 `title`、`author`、`created_at`、
+`text`（带 `![](...)` 图片的 Markdown）、`images`、`char_count`。它走 FxEmbed 的
+`api.fxtwitter.com/2/status/<id>`，不需要渲染网页，所以比视频链路快一个数量级（实测 1.5 秒，抖音要 20 秒级）。
+
+`ContentIngestService` 把 `x.com` / `twitter.com` 路由到 `xinfo`，服务名必须登记为 `xinfo`；
+标题取接口返回的文章标题，`_link_title` 对 x.com 不再发匿名 HTML 请求（实测必超时 8 秒）。
+内容页把带图片的 Markdown 渲染成图文（标题、列表、引用、代码块、配图），逐字稿仍按等宽原文显示；
+列表预览会去掉 Markdown 记号。
+
 ### 连接配置
 
 | 传输 | 字段 |
@@ -167,7 +168,7 @@ stdio 子进程只继承基础环境变量（PATH/HOME/LANG/TMPDIR 等）加上�
 
 这样：
 
-- Skills 负责判断方法，Tools 广场只保留需要本机进程执行的工具；
+- Skills 负责判断方法，外部能力统一由 MCP Client 接入；
 - infomcp 只维护一份，DSH 和 Twin 都通过 MCP 使用它；
 - 内容管理仍然按任务先出现、分析后补上，保持解耦；
 - 想换别的转写 MCP，只需要在 `/mcp` 页接入，并设置 `TWIN_TRANSCRIBE_SERVER`。

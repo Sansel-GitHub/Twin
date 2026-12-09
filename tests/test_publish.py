@@ -3,20 +3,17 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from twin.feishu.publish import FeishuDocsPublisher, blocks_for_document, build_publisher, to_blocks
 from twin.models import ContentDraft, ContentRecord
 from twin.publish import (
     AutoPublisher,
     DraftDocument,
-    FeishuDocsPublisher,
     LocalPublisher,
     PublishedDoc,
     PublishError,
     PublishService,
     PublishUnavailable,
-    blocks_for_document,
-    build_publisher,
     render_draft,
-    to_blocks,
 )
 
 AUTH = {"Authorization": "Bearer test-tools-token"}
@@ -90,7 +87,7 @@ def test_feishu_publisher_reports_what_is_missing():
     status = publisher.status()
     assert status["provider"] == "feishu_docs"
     assert status["available"] is False
-    assert "FEISHU_APP_ID" in status["detail"]
+    assert "扫码" in status["detail"]
 
 
 @pytest.fixture()
@@ -99,9 +96,9 @@ def publish_app(settings, tmp_path):
 
     settings.tools_token = "test-tools-token"
     app = create_app(settings)
-    artifact_id = app.state.tools.artifacts.write_text("b" * 32, 1, "text", "一段草稿正文。")
-    path = app.state.tools.artifacts.path(artifact_id)
-    with app.state.tools.session_factory() as session:
+    artifact_id = app.state.artifacts.write_text("b" * 32, 1, "text", "一段草稿正文。")
+    path = app.state.artifacts.path(artifact_id)
+    with app.state.sessions() as session:
         session.add(ContentRecord(
             id="b" * 32, source_type="text", title="测试草稿", detail="手工投喂 · 文字",
             source_url="", text_artifact_id=artifact_id, text_path=str(path),
@@ -293,3 +290,51 @@ def test_original_lines_are_not_parsed_as_markdown():
     assert "# 这行是原文不是标题" in contents
     assert "1. 也不是列表" in contents
     assert not any(b["block_type"] in (3, 13) and "这行是原文" in str(b) for b in blocks)
+
+
+@pytest.mark.asyncio
+async def test_feishu_publisher_falls_back_when_the_folder_is_not_shared():
+    from types import SimpleNamespace
+
+    import httpx
+
+    from twin.feishu.client import FeishuClient
+
+    seen = []
+
+    async def respond(request):
+        if request.url.path == "/oauth/v3/token":
+            return httpx.Response(200, json={"code": 0, "access_token": "t", "expires_in": 7200})
+        raw = await request.aread()
+        body = json.loads(raw) if raw else {}
+        if request.url.path == "/open-apis/docx/v1/documents":
+            seen.append(body)
+            if "folder_token" in body:
+                return httpx.Response(403, json={"code": 1770040, "msg": "no permission"})
+            return httpx.Response(200, json={"code": 0, "data": {"document": {"document_id": "doc1"}}})
+        return httpx.Response(200, json={"code": 0})
+
+    client = FeishuClient("cli_x", "secret", http=httpx.AsyncClient(transport=httpx.MockTransport(respond)))
+    settings = SimpleNamespace(feishu_doc_folder_token="folder", feishu_owner_open_id="ou_x")
+    publisher = FeishuDocsPublisher(client, settings=settings)
+    try:
+        document = await publisher.publish(DraftDocument(title="标题", markdown="# 标题\n\n正文"))
+    finally:
+        await client.close()
+    assert document.url.endswith("/doc1")
+    assert "folder_token" in seen[0]
+    assert "folder_token" not in seen[1]
+
+
+class FailingService(FakeService):
+    async def publish_content(self, content_id):
+        raise PublishError("飞书文档创建 failed (HTTP 403, Feishu code 1770040)")
+
+
+@pytest.mark.asyncio
+async def test_auto_publisher_notifies_when_publish_fails():
+    notifier = FakeNotifier()
+    await AutoPublisher(FailingService(), notifier).on_draft_ready("abc")
+    assert notifier.sent
+    assert "发布失败" in notifier.sent[0]
+    assert "1770040" in notifier.sent[0]

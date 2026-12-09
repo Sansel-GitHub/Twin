@@ -7,19 +7,21 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from twin.models import Task
+from twin.task_types import (
+    CHAT_RESET_TASK,
+    CHAT_TASK,
+    IMAGE_TASK,
+    LINK_TASK,
+    PUBLISH_TASK,
+    RECORDING_TASK,
+    TAG_TASK,
+    TEXT_TASK,
+)
+from twin.text import extract_url
 
-RECORDING_TASK = "feishu.recording"
-LINK_TASK = "feishu.link"
-IMAGE_TASK = "feishu.image"
-CHAT_TASK = "feishu.chat"
-CHAT_RESET_TASK = "feishu.chat.reset"
-TAG_TASK = "feishu.tag"
-TEXT_TASK = "feishu.text"
-PUBLISH_TASK = "feishu.publish"
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".heic", ".tiff", ".tif", ".bmp", ".gif"}
 MEDIA_SUFFIXES = {".m4a", ".mp3", ".wav", ".aac", ".flac", ".ogg", ".opus", ".amr", ".mp4", ".mov", ".webm", ".mkv"}
 RESOURCE_KEY = re.compile(r"[a-zA-Z0-9_-]{1,180}")
-URL_PATTERN = re.compile(r"https?://[^\s\u3000<>\"'）)】]+")
 
 
 RESET_COMMANDS = {"/新对话", "/清空", "/重置", "/reset", "/new", "/clear", "新对话", "清空上下文"}
@@ -55,10 +57,6 @@ def is_publish_command(text: str) -> bool:
 def is_help_command(text: str) -> bool:
     return (text or "").strip() in HELP_COMMANDS
 
-
-def extract_url(text: str) -> str:
-    match = URL_PATTERN.search(text or "")
-    return match.group(0) if match else ""
 
 
 def post_text(content: dict) -> str:

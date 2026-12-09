@@ -84,7 +84,7 @@
 <body>
   <div class="admin-header"><div class="admin-frame">
     <a class="admin-brand" href="/">Twin</a>
-    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/chat">AI 对话</a><a href="/content">内容管理</a><a href="/skills">Skills</a><a href="/tools">Tools 广场</a><a href="/mcp" aria-current="page">MCP</a><a href="/api">API</a></nav>
+    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/chat">AI 对话</a><a href="/content">内容管理</a><a href="/skills">Skills</a><a href="/setup">接入</a><a href="/mcp" aria-current="page">MCP</a><a href="/api">API</a></nav>
   </div></div>
   <main class="admin-main admin-frame">
     <div class="intro">
@@ -129,7 +129,7 @@
         <div class="toolbar"><span class="meta">Twin 作为 Client / Host</span><button type="button" id="add-server">新增外部服务</button></div>
       </div>
       <div class="panel-body" style="padding:0">
-        <p class="note" style="padding:14px 16px 0">把任何 MCP Server 接进来，测试连接、发现工具并直接调用。录音、视频链接、图片的转写/OCR 也走这里；内容流量分析在 Skills，Tools 广场只保留需要本机进程执行的工具。</p>
+        <p class="note" style="padding:14px 16px 0">把任何 MCP Server 接进来，测试连接、发现工具并直接调用。录音、视频链接、图片的转写/OCR 也走这里；内容流量分析在 Skills。</p>
         <table class="servers" aria-label="外部 MCP 服务">
           <thead><tr><th>服务</th><th>传输</th><th>状态</th><th>工具</th><th>操作</th></tr></thead>
           <tbody id="server-rows"></tbody>
@@ -167,7 +167,7 @@
       <div class="panel-body">
         <div class="snippet"><button type="button" data-copy="json">复制</button><pre id="json"></pre></div>
         <p class="note" style="margin-top:10px">MCP 进程只调用 Twin 的本机 HTTP API；Twin 没启动时工具会返回连接错误。设置了 <code>TWIN_TOOLS_TOKEN</code> 时，客户端的环境变量里也要带同一份 token。</p>
-        <p class="callout" style="margin-top:12px">这一页同时管理两个方向：上方是 <strong>Twin 对外提供 MCP</strong>（Server），中间是 <strong>Twin 接入外部 MCP</strong>（Client / Host）。两者互不影响，也不改变 Tools 广场和自动分析链路。</p>
+        <p class="callout" style="margin-top:12px">这一页同时管理两个方向：上方是 <strong>Twin 对外提供 MCP</strong>（Server），中间是 <strong>Twin 接入外部 MCP</strong>（Client / Host）。两者互不影响，也不改变内容分析链路。</p>
       </div>
     </section>
   </main>

@@ -6,7 +6,7 @@ def authenticated(client, settings):
 
 def test_admin_pages_share_navigation_and_style(client, settings):
     client = authenticated(client, settings)
-    for path in ("/chat", "/content", "/skills", "/tools", "/feishu/tasks", "/api", "/mcp"):
+    for path in ("/chat", "/content", "/skills", "/setup", "/feishu/tasks", "/api", "/mcp"):
         response = client.get(path)
         assert response.status_code == 200, path
         text = response.text
@@ -16,6 +16,7 @@ def test_admin_pages_share_navigation_and_style(client, settings):
         assert 'href="/chat"' in text
         assert 'href="/content"' in text
         assert 'href="/skills"' in text
+        assert 'href="/setup"' in text
         assert 'href="/mcp"' in text
         assert 'href="/api"' in text
     assert "接口目录" in client.get("/api").text
@@ -44,7 +45,7 @@ def test_mcp_status_reports_the_stdio_server(client, settings):
     assert data["config"]["mcpServers"]["twin"]["command"] == data["command"]
     assert {"content_list", "content_get", "content_analyze", "skills_list", "skill_run", "skill_result",
             "collections_list", "collection_items", "collection_tag",
-            "task_list", "tools_list",
+            "task_list",
             "creation_list", "creation_tag", "creation_metrics"} <= {
         tool["name"] for tool in data["tools"]
     }

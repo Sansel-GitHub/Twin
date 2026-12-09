@@ -31,7 +31,7 @@ Web 对话链接 ────────┘                              │
   即使关闭自动分析，内容表也照常收内容。
 - 分析是自动排队，不重复分析同一条内容；失败可在页面点「重试分析」。
 - 内容管理默认只显示未归类内容；顶部可切换「全部 / 我的创作 / 草稿灵感」。打上「我的创作」或「草稿灵感」后都留在内容管理，只是从默认收件箱切到对应筛选；移出后会回收件箱。两个集合共用一套配置与打标接口，见 [内容集合](collections.md)。
-- 逐字稿仍是工具产物，存在 `data/tools/artifacts/results/<任务ID>/<尝试>/<槽位>/`，
+- 逐字稿仍是工具产物，存在 `data/artifacts/results/<任务ID>/<尝试>/<槽位>/`，
   页面的「打开文件夹」指向的就是这里。分析结果同时写成对应 `skill.run` 任务目录下的 `analysis.json`。
 
 ## 草稿灵感：从「收着」到「能开写」
@@ -81,7 +81,7 @@ PublishService（调用方只认识 Publisher）
 
 - 选哪个由 `TWIN_PUBLISH_TARGET` 决定：`feishu_docs` / `local`；留空时能配飞书就飞书，否则本地导出。
 - 飞书实现需要应用具备 `docx:document:create`、`docx:document`、`drive:drive` 权限。`FEISHU_DOC_FOLDER_TOKEN` 可选：
-  填了就把文档建进那个文件夹；留空则建在应用云空间，建完自动把 `full_access` 授给 `FEISHU_OWNER_OPEN_ID`，你在「与我共享」里能看到。
+  填了就把文档建进那个文件夹；留空则建在应用云空间，建完自动把 `full_access` 授给 扫码接入的人，你在「与我共享」里能看到。
 - 换自有内容系统时，只需要新增一个实现 `Publisher` 协议的类，并在 `build_publisher()` 里加一条分支；`DraftService`、飞书命令和 HTTP 接口都不用改。
 - 状态自检：`GET /api/publish/status` 返回当前 provider、是否可用、缺什么配置。
 
@@ -208,12 +208,8 @@ curl -s -X POST 'localhost:2345/api/content/<内容ID>/reveal?folder=true'
 
 接口沿用本机 Owner 校验：浏览器同源访问可用；非本机请求需要 `TWIN_TOOLS_TOKEN`。
 
-## 旧工具
+## 历史遗留
 
-`content.analyze` 工具包已从仓库移除，内容分析不再经过 Tools 广场。
-数据目录里可能还留着历史安装版本；它不会再被自动调用，已有分析结果和历史任务仍然保留。
-如果希望 Tools 广场不再显示它，可在 Mac mini 上执行：
-
-```bash
-.venv/bin/python -m twin.tools disable content.analyze
-```
+`content.analyze` 工具包和 Tools 广场已经从代码里删除。
+数据目录里可能还留着 `data/tools/catalog`、`data/tools/bundles` 的旧文件，它们不会再被读取，可以删除；
+产物已经迁到 `data/artifacts/`，历史内容记录不受影响。

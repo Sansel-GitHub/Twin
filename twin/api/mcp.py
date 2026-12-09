@@ -3,7 +3,7 @@ from typing import Dict, List, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from twin.api.tools import require_owner
+from twin.api.auth import require_owner
 from twin.mcp_client import McpClientError
 
 router = APIRouter(prefix="/api/mcp", tags=["mcp"], dependencies=[Depends(require_owner)])

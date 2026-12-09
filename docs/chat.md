@@ -41,8 +41,8 @@ chat_attachments
 
 `chat_attachments` 只保存聊天附件元数据和上下文；真正的内容记录由共享的
 `ContentIngestService` 创建，`content_id` 指向对应的 `mcp.transcribe` 任务/内容记录。
-附件源文件保存在 `data/tools/artifacts/uploads`，内容文字产物保存在
-`data/tools/artifacts/results/<content_id>/...`。
+附件源文件保存在 `data/artifacts/uploads`，内容文字产物保存在
+`data/artifacts/results/<content_id>/...`。
 
 ## API
 

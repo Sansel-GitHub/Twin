@@ -13,8 +13,8 @@ from jsonschema.exceptions import ValidationError
 
 from twin.gateway import GatewayError
 from twin.skills.registry import RegisteredSkill
+from twin.text import strip_timestamps
 
-TIMESTAMP = re.compile(r"^\s*\[[0-9:.]+\s*-\s*[0-9:.]+\]\s*", re.MULTILINE)
 PLACEHOLDER = re.compile(r"\{\{([a-z_][a-z0-9_]*)\}\}")
 
 
@@ -26,10 +26,9 @@ class SkillOutputError(SkillExecutionError):
     pass
 
 
-def strip_timestamps(text: str) -> str:
-    cleaned = TIMESTAMP.sub("", text)
-    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
-    return cleaned.strip()
+def clean_transcript(text: str) -> str:
+    """去掉逐字稿时间戳和多余空行，提示词里不需要它们。"""
+    return re.sub(r"\n{3,}", "\n\n", strip_timestamps(text)).strip()
 
 
 def clip(text: str, limit: int) -> tuple[str, bool]:
@@ -208,7 +207,7 @@ class SkillRunner:
         values = {**manifest.input_defaults(), **(inputs or {})}
         title = str(values.get("title") or "")[:300]
         source_url = str(values.get("source_url") or "")[:1000]
-        cleaned = strip_timestamps(text)
+        cleaned = clean_transcript(text)
         if len(cleaned) < 10:
             raise SkillExecutionError("内容太短，暂时无法做流量分析。")
 

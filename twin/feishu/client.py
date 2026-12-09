@@ -3,7 +3,7 @@ import json
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import httpx
 
@@ -27,30 +27,54 @@ def response_data(response: httpx.Response, operation: str) -> dict:
         raise FeishuError(f"{operation} returned an unreadable response (HTTP {response.status_code})") from exc
     if not isinstance(body, dict) or not response.is_success or body.get("code") != 0:
         code = body.get("code") if isinstance(body, dict) else None
+        message = str(body.get("msg") or "").strip() if isinstance(body, dict) else ""
         if code == 234037:
             raise FeishuError("附件超过 Twin 的 500 MiB 下载上限，请调大 MAX_RECORDING_BYTES 或压缩后重发。")
+        if code == 99991672:
+            # 飞书的 msg 里带着缺少的权限清单和开通链接，不能只报一个数字。
+            raise FeishuError(f"{operation} failed：应用缺少权限。飞书提示：{message[:400]}")
         suffix = f", Feishu code {code}" if isinstance(code, int) else ""
-        raise FeishuError(f"{operation} failed (HTTP {response.status_code}{suffix})")
+        detail = f"：{message[:300]}" if message else ""
+        raise FeishuError(f"{operation} failed (HTTP {response.status_code}{suffix}){detail}")
     return body
 
 
 class FeishuClient:
-    def __init__(self, app_id: str, secret: str, http: Optional[httpx.AsyncClient] = None):
+    def __init__(self, app_id: str, secret: str, http: Optional[httpx.AsyncClient] = None,
+                 credentials: Optional[Callable[[], object]] = None):
         self.app_id = app_id
         self.secret = secret
+        # 扫码接入会在运行中替换凭据：每次取 token 前问一次存储，变了就丢弃旧 token。
+        self._credentials = credentials
         self.http = http or httpx.AsyncClient(timeout=httpx.Timeout(90, connect=8))
         self.token = ""
         self.token_expires = 0.0
         self.token_lock = asyncio.Lock()
 
+    def _refresh_credentials(self) -> None:
+        if self._credentials is None:
+            return
+        current = self._credentials()
+        if current is None:
+            return
+        app_id = str(getattr(current, "app_id", "") or "")
+        secret = str(getattr(current, "app_secret", "") or "")
+        if (app_id, secret) != (self.app_id, self.secret):
+            self.app_id = app_id
+            self.secret = secret
+            self.token = ""
+            self.token_expires = 0.0
+
     @property
     def configured(self) -> bool:
+        self._refresh_credentials()
         return bool(self.app_id and self.secret)
 
     async def close(self) -> None:
         await self.http.aclose()
 
     async def headers(self) -> dict:
+        self._refresh_credentials()
         if not self.configured:
             raise FeishuError("飞书应用凭据尚未配置。")
         async with self.token_lock:

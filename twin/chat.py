@@ -3,11 +3,11 @@
 import asyncio
 import codecs
 import json
-from datetime import datetime, timezone
 from typing import AsyncIterator, Optional
 
 from sqlalchemy import delete, select
 
+from twin.clock import utc_now
 from twin.gateway import GatewayError
 from twin.models import ChatMessage, Conversation
 
@@ -31,10 +31,6 @@ class ChatError(Exception):
 
 class ChatNotFound(ChatError):
     pass
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class ChatService:
@@ -96,7 +92,7 @@ class ChatService:
             row.title = (title or row.title)[:200]
             if model:
                 row.model = model[:100]
-            row.updated_at = _now()
+            row.updated_at = utc_now()
             session.commit()
             return self.serialize(row)
 
@@ -139,7 +135,7 @@ class ChatService:
         with self.sessions() as session:
             row = self._row(session, conversation_id)
             session.add(message)
-            row.updated_at = _now()
+            row.updated_at = utc_now()
             if not row.title or row.title == "新对话":
                 if role == "user":
                     row.title = self.title_from(content)

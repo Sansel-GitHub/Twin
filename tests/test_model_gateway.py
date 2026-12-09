@@ -1,11 +1,9 @@
 import asyncio
 import json
-from pathlib import Path
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from test_tools import wait_for_task
 
 OWNER = {"Authorization": "Bearer gateway-test"}
 
@@ -155,7 +153,7 @@ def test_dashboard_configuration_is_live_and_persists(embedded, settings):
         assert restarted.post(path, json={"text": "换服务地址"}).status_code == 200
 
 
-def test_named_embedding_and_tool_interfaces_use_the_selected_capability(embedded):
+def test_named_embedding_interface_uses_the_selected_capability(embedded):
     client, upstream = embedded
     path = "/api/features/find-similar"
     feature = {"label": "相似内容", "kind": "embedding", "model_id": "local-embed"}
@@ -163,16 +161,3 @@ def test_named_embedding_and_tool_interfaces_use_the_selected_capability(embedde
     assert client.put(path, json=feature).status_code == 200
     assert client.post(path + "/run", json={"input": ["Twin"]}).json()["embeddings"] == [[0.25, 0.75]]
     assert client.post("/api/gateway/test/find-similar").json()["dimensions"] == 2
-
-    example = Path(__file__).resolve().parents[1] / "examples" / "tools" / "text-stats"
-    registry = client.app.state.tools.registry
-    registry.install(example, True, ("owner_api",))
-    path = "/api/features/count-words"
-    feature = {"label": "统计文本", "kind": "tool", "tool_id": "text.stats"}
-    assert client.put(path, json=feature).status_code == 422
-    registry.configure("text.stats", True, ("workflow",))
-    assert client.put(path, json=feature).status_code == 200
-    run = client.post(path + "/run", json={"input": {"text": "Twin"}})
-    assert run.status_code == 202
-    assert wait_for_task(client, run.json()["id"])["output"]["characters"] == 4
-    assert len(upstream.forwarded) == 2

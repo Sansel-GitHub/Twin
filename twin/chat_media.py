@@ -1,8 +1,8 @@
 """Web 对话的附件与链接处理：图片 OCR、音视频转写、链接转写。"""
 
 import html as html_module
+import logging
 import re
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import AsyncIterable
 from urllib.parse import urlsplit
@@ -11,23 +11,21 @@ from uuid import NAMESPACE_URL, uuid5
 import httpx
 from sqlalchemy import delete, select
 
-from twin.ingest import ContentIngestService, IngestError
+from twin.artifacts import ArtifactStore
+from twin.ingest import ContentIngestService, IngestError, x_link
 from twin.models import ChatAttachment
-from twin.tools.artifacts import ArtifactStore
+from twin.text import strip_timestamps
 
-URL_PATTERN = re.compile(r"https?://[^\s\u3000<>\"'）)】]+")
-TIMESTAMP_PATTERN = re.compile(r"^\s*\[[0-9:.]+\s*-\s*[0-9:.]+\]\s*", re.MULTILINE)
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".heic", ".tiff", ".tif", ".bmp", ".gif"}
 AUDIO_SUFFIXES = {".m4a", ".mp3", ".wav", ".aac", ".flac", ".ogg", ".opus", ".amr"}
 VIDEO_SUFFIXES = {".mp4", ".mov", ".webm", ".mkv"}
 
 
+logger = logging.getLogger(__name__)
+
+
 class ChatMediaError(Exception):
     pass
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def kind_for(filename: str) -> str:
@@ -41,13 +39,8 @@ def kind_for(filename: str) -> str:
     raise ChatMediaError("只支持图片、音频、视频文件")
 
 
-def extract_url(text: str) -> str:
-    match = URL_PATTERN.search(text or "")
-    return match.group(0) if match else ""
-
-
 def clean_transcript(text: str) -> str:
-    return TIMESTAMP_PATTERN.sub("", text or "").strip()
+    return strip_timestamps(text).strip()
 
 
 class ChatMediaService:
@@ -116,6 +109,9 @@ class ChatMediaService:
 
     @staticmethod
     async def _link_title(url: str) -> str:
+        # x.com 对匿名 HTML 请求一律超时（实测 8 秒），标题只能由 xinfo 的接口给。
+        if x_link(url):
+            return urlsplit(url).hostname or "链接"
         try:
             async with httpx.AsyncClient(follow_redirects=True, timeout=8.0,
                                          headers={"User-Agent": "Mozilla/5.0 Twin/1.0"}) as client:
@@ -126,8 +122,8 @@ class ChatMediaService:
                     title = " ".join(html_module.unescape(match.group(1)).split())
                     if title:
                         return title[:200]
-        except (httpx.HTTPError, ValueError, OSError):
-            pass
+        except (httpx.HTTPError, ValueError, OSError) as exc:
+            logger.info("链接标题不可用，退回主机名：%s（%s）", url, exc)
         return urlsplit(url).hostname or "链接"
 
     async def _process(self, attachment_id: str, *, source_type: str, source: str,
@@ -140,6 +136,8 @@ class ChatMediaService:
             with self.sessions() as session:
                 row = session.get(ChatAttachment, attachment_id)
                 row.transcript = result.text[:200_000]
+                if result.title:
+                    row.filename = result.title[:255]
                 row.status = "done"
                 row.error = None
                 row.content_id = result.task.id
@@ -177,7 +175,8 @@ class ChatMediaService:
                     current.content_id = result.task.id
                     session.commit()
                 count += 1
-            except (IngestError, OSError, ValueError):
+            except (IngestError, OSError, ValueError) as exc:
+                logger.warning("旧聊天附件回填失败：%s（%s）", row.id, exc)
                 continue
         return count
 
@@ -265,8 +264,8 @@ class ChatMediaService:
         for artifact_id in artifact_ids:
             try:
                 self.artifacts.remove_upload(artifact_id)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("聊天附件源文件清理失败：%s（%s）", artifact_id, exc)
 
     def delete(self, attachment_id: str) -> dict:
         self.get(attachment_id)  # 不存在时由 get 抛 404，这里不取它的返回值
@@ -278,6 +277,6 @@ class ChatMediaService:
         if artifact_id:
             try:
                 self.artifacts.remove_upload(artifact_id)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("聊天附件源文件清理失败：%s（%s）", artifact_id, exc)
         return {"deleted": True, "id": attachment_id}

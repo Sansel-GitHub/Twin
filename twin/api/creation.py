@@ -4,7 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from twin.api.tools import require_owner
+from twin.api.auth import require_owner
 from twin.content import ContentError, ContentNotFound
 
 router = APIRouter(tags=["creation"], dependencies=[Depends(require_owner)])

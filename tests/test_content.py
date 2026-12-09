@@ -7,8 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from twin.content import MCP_TRANSCRIBE_TASK
 from twin.models import Task
+from twin.task_types import MCP_TRANSCRIBE_TASK
 
 AUTH = {"Authorization": "Bearer test-tools-token"}
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,11 +92,11 @@ TEXT = "[0.10 - 1.00] 我投一万广告只卖一万。\n[1.00 - 2.00] 后来发
 
 
 def publish_mcp_content(app, client, task_id, *, text=TEXT, source_type="recording"):
-    upload = client.post("/api/tools/artifacts?filename=audio.txt", content=b"fake audio")
+    upload = client.post("/api/artifacts?filename=audio.txt", content=b"fake audio")
     assert upload.status_code == 201
     media_id = upload.json()["artifact_id"]
     slot = "text" if source_type == "image" else "transcript"
-    artifact_id = app.state.tools.artifacts.write_text(task_id, 1, slot, text)
+    artifact_id = app.state.artifacts.write_text(task_id, 1, slot, text)
     content = {
         "source_type": source_type,
         "title": "测试录音.m4a" if source_type != "image" else "图片",
@@ -106,7 +106,7 @@ def publish_mcp_content(app, client, task_id, *, text=TEXT, source_type="recordi
     }
     output = {"artifacts": {slot: artifact_id}, "content": content}
     payload = {"source_type": source_type, "source": media_id, "server": "infomcp"}
-    with app.state.tools.session_factory() as session:
+    with app.state.sessions() as session:
         session.add(Task(id=task_id, type=MCP_TRANSCRIBE_TASK, status="succeeded", stage="done",
                          title=content["title"], attempts=1,
                          input_json=json.dumps(payload, ensure_ascii=False),
@@ -181,9 +181,9 @@ def test_delete_removes_files_records_and_tasks(content_app):
                          lambda rows: rows and rows[0]["analysis"]["status"] == "succeeded")
         item = items[0]
         folder = Path(item["folder"])
-        upload_folder = app.state.tools.artifacts.uploads / media_id
+        upload_folder = app.state.artifacts.uploads / media_id
         assert folder.is_dir() and upload_folder.is_dir()
-        with app.state.tools.session_factory() as session:
+        with app.state.sessions() as session:
             task_ids = [task.id for task in session.scalars(select(Task)).all()]
         assert item["id"] in task_ids and len(task_ids) == 2
 
@@ -196,7 +196,7 @@ def test_delete_removes_files_records_and_tasks(content_app):
         assert client.get("/api/content").json() == []
         assert client.get(f"/api/content/{item['id']}/text").status_code == 404
         assert not folder.exists() and not upload_folder.exists()
-        with app.state.tools.session_factory() as session:
+        with app.state.sessions() as session:
             assert session.get(Task, item["id"]) is None
             for task_id in task_ids:
                 assert session.get(Task, task_id) is None

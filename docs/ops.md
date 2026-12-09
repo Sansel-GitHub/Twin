@@ -6,7 +6,7 @@
 |---|---|---|
 | `ai.elementlabs.llmster-login` | 登录时拉起 LM Studio 后台（`lms daemon up` + 检查 1235 端口） | `~/Library/Logs/llmster-login.log` |
 | `ai.twin.server` | Twin 主服务（`127.0.0.1:2345`），崩溃自动重启 | `~/Library/Logs/twin-server.log` |
-| `ai.twin.feishu` | 飞书长连接接收事件 | `~/Library/Logs/twin-feishu.log` |
+| `ai.twin.feishu` | 飞书长连接监督进程（凭据变化自动重连） | `~/Library/Logs/twin-feishu.log` |
 | `ai.llmstudio.idle-unload` | 每 5 分钟清理闲置模型 | `~/Library/Logs/lmstudio-idle-unload.log` |
 
 ```bash
@@ -48,7 +48,7 @@ tail -20 ~/Library/Logs/twin-feishu.log   # 飞书长连接
 - 对话/翻译报错：确认 LM Studio 的本地服务器在 1235 上（`curl -s localhost:1235/v1/models`）。
 - 任务卡住：`GET /api/tasks`，或转写任务页 `http://127.0.0.1:2345/feishu/tasks` 看阶段与错误。
 - 内容没出现：先看 `http://127.0.0.1:2345/content` 与 `GET /api/content`；分析一直「等待」时检查 `skills/content.traffic/skill.json` 的 `enabled`，以及模型网关是否可用。
-- 管理后台导航消失：所有管理页统一为「管理首页 / AI 对话 / 内容管理 / Skills / Tools 广场 / MCP / API」；API 页在 `/api`，Swagger 在 `/docs`。
+- 管理后台导航消失：所有管理页统一为「管理首页 / AI 对话 / 内容管理 / Skills / MCP / API」；API 页在 `/api`，Swagger 在 `/docs`。
 - MCP 页显示「缺少 mcp 依赖」：在 Twin 的 venv 执行 `.venv/bin/python -m pip install 'mcp>=2.3,<3'`，刷新 `/mcp`。
 - MCP 工具调用失败：确认 Twin 在 `TWIN_MCP_BASE_URL`（默认 `http://127.0.0.1:2345`）上；MCP 进程由 DSH/客户端按需拉起，不由 launchd 常驻。
 - 外部 MCP 服务测试失败：检查 `/mcp` 里的 command/args/cwd/env。infomcp 的 command 要指向 `mcp-collection/info-mcp/.venv/bin/python`，cwd 指向 `info-mcp`。

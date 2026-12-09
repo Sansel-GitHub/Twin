@@ -88,6 +88,13 @@
     .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); }
     .dialog-body { padding: 16px 18px 22px; overflow: auto; max-height: calc(86vh - 62px); }
     .fulltext { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.75 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .article { font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
+    .article h2, .article h3, .article h4 { margin: 18px 0 8px; line-height: 1.4; }
+    .article p { margin: 10px 0; }
+    .article img { display: block; max-width: 100%; margin: 12px 0; border-radius: 8px; }
+    .article blockquote { margin: 12px 0; padding: 4px 12px; border-left: 3px solid var(--line); color: var(--muted); }
+    .article pre { margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: var(--bg); overflow: auto; }
+    .article .image-error { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
     .analysis-detail h3 { margin: 17px 0 5px; font-size: 14px; }
     .analysis-detail h3:first-child { margin-top: 0; }
     .analysis-detail ul { margin: 4px 0; padding-left: 20px; }
@@ -99,7 +106,7 @@
 <body>
   <div class="admin-header"><div class="admin-frame">
     <a class="admin-brand" href="/">Twin</a>
-    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/chat">AI 对话</a><a href="/content" aria-current="page">内容管理</a><a href="/skills">Skills</a><a href="/tools">Tools 广场</a><a href="/mcp">MCP</a><a href="/api">API</a></nav>
+    <nav class="admin-nav" aria-label="管理入口"><a href="/">管理首页</a><a href="/chat">AI 对话</a><a href="/content" aria-current="page">内容管理</a><a href="/skills">Skills</a><a href="/setup">接入</a><a href="/mcp">MCP</a><a href="/api">API</a></nav>
   </div></div>
   <main class="admin-main admin-frame">
     <div class="intro">
@@ -154,7 +161,7 @@
     const dialogTitle = $('dialog-title');
     const dialogBody = $('dialog-body');
     const toast = $('toast');
-    const sourceNames = {recording: '录音', link: '视频链接', image: '图片 OCR', text: '文字'};
+    const sourceNames = {recording: '录音', link: '链接', image: '图片 OCR', text: '文字'};
     const statusNames = {pending: '等待分析', running: '分析中', succeeded: '已完成', failed: '分析失败'};
     let snapshot = '';
     const collections = [];
@@ -501,8 +508,12 @@
       try {
         const text = await requestText(`/api/content/${encodeURIComponent(item.id)}/text`);
         loading.remove();
-        const pre = node('pre', 'fulltext', text || '（空）');
-        dialogBody.append(pre);
+        // X 长文是 Markdown 图文，逐字稿不是；只有前者才渲染成文章，逐字稿保持等宽原文。
+        if (Admin.isMarkdown(text)) {
+          dialogBody.append(Admin.markdownFragment(node('div', 'article'), text));
+        } else {
+          dialogBody.append(node('pre', 'fulltext', text || '（空）'));
+        }
         const copy = node('button', '', '复制全文');
         copy.type = 'button';
         copy.style.marginTop = '12px';

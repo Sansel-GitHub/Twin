@@ -13,25 +13,30 @@ from uuid import NAMESPACE_URL, uuid5
 import httpx
 from sqlalchemy import select, update
 
-from twin.content import MCP_TRANSCRIBE_TASK, ContentNotFound, link_title
+from twin.artifacts import ArtifactNotFound, ArtifactStore
+from twin.content import ContentNotFound, link_title
 from twin.feishu.client import MAX_RECORDING_BYTES, FeishuClient, FeishuError
-from twin.feishu.inbox import (
+from twin.ingest import IngestError
+from twin.models import Task
+from twin.publish import PublishError
+from twin.task_types import (
     CHAT_RESET_TASK,
     CHAT_TASK,
     IMAGE_TASK,
     LINK_TASK,
+    MCP_TRANSCRIBE_TASK,
     PUBLISH_TASK,
     RECORDING_TASK,
     TAG_TASK,
     TEXT_TASK,
 )
-from twin.ingest import IngestError
-from twin.models import Task
-from twin.publish import PublishError
-from twin.tools.registry import ToolError, ToolNotFound
-from twin.tools.service import ToolService
+from twin.tasks import TaskService
 
 logger = logging.getLogger(__name__)
+
+
+class WorkflowError(Exception):
+    """飞书工作流失败；消息会原样回给用户。"""
 ACTIVE_LIMIT = 4
 
 
@@ -52,7 +57,8 @@ class RecordingWorkflow:
                  "• /文档 → 把最近一条草稿初稿发布成云文档，回你链接\n"
                  "• /帮助 → 再看这份说明")
 
-    def __init__(self, data_dir: Path, tools: ToolService, client: FeishuClient):
+    def __init__(self, data_dir: Path, artifacts: ArtifactStore, sessions, tasks: TaskService,
+                 client: FeishuClient):
         self.gateway = None
         self.mcp = None
         self.ingest = None
@@ -62,17 +68,14 @@ class RecordingWorkflow:
         self.mcp_server = os.getenv("TWIN_TRANSCRIBE_SERVER", "infomcp")
         self.chat_model = "qwen3-4b-instruct-2507"
         self.lock_path = data_dir / ".feishu-recordings.lock"
-        self.tools = tools
+        self.artifacts = artifacts
         self.client = client
-        self.sessions = tools.session_factory
-        self.tasks = tools.tasks
+        self.sessions = sessions
+        self.tasks = tasks
 
     @asynccontextmanager
     async def worker(self):
-        if not self.client.configured:
-            yield
-            return
-
+        # 不在启动时因为「没凭据」就退出：扫码接入后凭据会热生效，worker 需要还在跑。
         with self.lock_path.open("a") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -98,6 +101,9 @@ class RecordingWorkflow:
         active: set[asyncio.Task] = set()
         try:
             while True:
+                if not self.client.configured:
+                    await asyncio.sleep(0.5)
+                    continue
                 active = {job for job in active if not job.done()}
                 if len(active) < ACTIVE_LIMIT:
                     with self.sessions() as session:
@@ -116,8 +122,8 @@ class RecordingWorkflow:
     async def _run(self, task: Task) -> None:
         try:
             await self._advance(task)
-        except (FeishuError, ToolError, httpx.HTTPError, OSError) as exc:
-            error = str(exc) if isinstance(exc, (FeishuError, ToolError)) else "飞书连接或文件读写失败，可从 Twin 重试。"
+        except (FeishuError, WorkflowError, httpx.HTTPError, OSError) as exc:
+            error = str(exc) if isinstance(exc, (FeishuError, WorkflowError)) else "飞书连接或文件读写失败，可从 Twin 重试。"
             await self._fail(task, error)
         except Exception:
             logger.exception("recording workflow failed for %s", task.id)
@@ -185,11 +191,11 @@ class RecordingWorkflow:
 
         if is_image and task.stage == "download_image":
             try:
-                self.tools.artifacts.path(task.id)
-            except ToolNotFound:
+                self.artifacts.path(task.id)
+            except ArtifactNotFound:
                 async with self.client.download(message_id, info["resource_key"],
                                                 kind=info.get("resource_kind", "image")) as chunks:
-                    await self.tools.artifacts.upload(info["filename"], chunks, artifact_id=task.id,
+                    await self.artifacts.upload(info["filename"], chunks, artifact_id=task.id,
                                                       max_bytes=MAX_RECORDING_BYTES)
             data["source_artifact_id"] = task.id
             self._checkpoint(task, "transcribe_image", data)
@@ -201,7 +207,7 @@ class RecordingWorkflow:
             self._checkpoint(task, "reply_image", data)
 
         if is_image and task.stage == "reply_image":
-            text = self.tools.artifacts.path(data["ocr_artifacts"]["text"]).read_text(encoding="utf-8").strip()
+            text = self.artifacts.path(data["ocr_artifacts"]["text"]).read_text(encoding="utf-8").strip()
             note = await self._apply_tags(task, info, data)
             reply = (text or "没有识别到文字。")[:3000]
             await self.client.reply(message_id, reply_uuid(task.id, "ocr"), "text",
@@ -216,16 +222,16 @@ class RecordingWorkflow:
             data["tool_task_id"] = child.id
             data["transcript_artifacts"] = json.loads(child.output_json)["artifacts"]
             if "transcript" not in data["transcript_artifacts"]:
-                raise ToolError("链接转写工具未交付 transcript 文件。")
+                raise WorkflowError("链接转写工具未交付 transcript 文件。")
             self._checkpoint(task, "upload_reply", data)
 
         if not is_link and task.stage == "download":
             # 下载成功后即使进程退出，原文件也能按稳定 ID 找回。
             try:
-                self.tools.artifacts.path(task.id)
-            except ToolNotFound:
+                self.artifacts.path(task.id)
+            except ArtifactNotFound:
                 async with self.client.download(message_id, info["file_key"]) as chunks:
-                    await self.tools.artifacts.upload(info["filename"], chunks, artifact_id=task.id,
+                    await self.artifacts.upload(info["filename"], chunks, artifact_id=task.id,
                                                       max_bytes=MAX_RECORDING_BYTES)
             data["source_artifact_id"] = task.id
             self._checkpoint(task, "transcribe", data)
@@ -235,11 +241,11 @@ class RecordingWorkflow:
             data["tool_task_id"] = child.id
             data["transcript_artifacts"] = json.loads(child.output_json)["artifacts"]
             if "transcript" not in data["transcript_artifacts"]:
-                raise ToolError("转写工具未交付 transcript 文件。")
+                raise WorkflowError("转写工具未交付 transcript 文件。")
             self._checkpoint(task, "upload_reply", data)
 
         if task.stage == "upload_reply":
-            transcript = self.tools.artifacts.path(data["transcript_artifacts"]["transcript"])
+            transcript = self.artifacts.path(data["transcript_artifacts"]["transcript"])
             data["reply_file_key"] = await self.client.upload_transcript(transcript)
             self._checkpoint(task, "reply", data)
 
@@ -383,7 +389,7 @@ class RecordingWorkflow:
     async def _mcp_source_task(self, parent: Task, source_type: str, source: str, *,
                                title: str, filename: str = "", source_url: str = "") -> Task:
         if self.ingest is None:
-            raise ToolError("内容入库服务未启用。")
+            raise WorkflowError("内容入库服务未启用。")
         child_id = uuid5(NAMESPACE_URL,
                          f"twin:mcp-transcribe:{parent.id}:{parent.attempts}:{source_type}").hex
         try:
@@ -392,7 +398,7 @@ class RecordingWorkflow:
                 filename=filename, source_url=source_url,
                 task_id=child_id, origin="feishu")
         except IngestError as exc:
-            raise ToolError("MCP 转写失败：%s" % str(exc)[:300]) from exc
+            raise WorkflowError("MCP 转写失败：%s" % str(exc)[:300]) from exc
         return result.task
 
     def _chat_history(self, limit: int = 8):
@@ -432,7 +438,7 @@ class RecordingWorkflow:
 
     async def _chat(self, task: Task, info: dict) -> None:
         if self.gateway is None:
-            raise ToolError("对话功能未启用：没有可用的模型网关。")
+            raise WorkflowError("对话功能未启用：没有可用的模型网关。")
         messages = [{"role": "system", "content": self.SYSTEM_PROMPT}]
         messages.extend(self._chat_history())
         messages.append({"role": "user", "content": info["text"]})
@@ -440,9 +446,9 @@ class RecordingWorkflow:
         try:
             reply = (data["choices"][0]["message"]["content"] or "").strip()
         except (KeyError, IndexError, TypeError) as exc:
-            raise ToolError("模型返回格式异常，请稍后重试。") from exc
+            raise WorkflowError("模型返回格式异常，请稍后重试。") from exc
         if not reply:
-            raise ToolError("模型没有返回内容，请再试一次。")
+            raise WorkflowError("模型没有返回内容，请再试一次。")
         for index, chunk in enumerate(self._split_reply(reply)):
             await self.client.reply(info["message_id"], reply_uuid(task.id, f"chat-{index}"),
                                     "text", {"text": chunk})

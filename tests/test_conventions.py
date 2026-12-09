@@ -55,3 +55,43 @@ def test_bare_fetch_is_rejected_except_in_chat():
     page = conventions.SHARED_SCRIPT + "\n<script>\n  await fetch('/api/x');\n</script>\n"
     assert [violation.rule for violation in conventions.check_page("twin/static/x.html", page)] == ["bare-fetch"]
     assert conventions.check_page("twin/static/chat.html", page) == []
+
+
+def test_service_layer_cannot_import_http_or_feishu_adapters():
+    found = conventions.check_import_boundaries("twin/content.py", "from twin.feishu.inbox import LINK_TASK\n")
+    assert [violation.rule for violation in found] == ["layer-boundary"]
+    assert conventions.check_import_boundaries("twin/api/x.py", "from twin.feishu.client import y\n") == []
+    assert conventions.check_import_boundaries("twin/feishu/workflow.py", "from twin.content import y\n") == []
+    assert conventions.check_import_boundaries("twin/main.py", "from twin.feishu.client import y\n") == []
+
+
+def test_module_map_must_cover_every_top_level_module(tmp_path):
+    (tmp_path / "twin").mkdir()
+    (tmp_path / "twin" / "alpha.py").write_text("")
+    (tmp_path / "twin" / "beta.py").write_text("")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "modules.yaml").write_text("modules:\n  - id: alpha\n")
+    found = conventions.check_module_map(tmp_path)
+    assert [violation.rule for violation in found] == ["module-map"]
+    assert "beta" in found[0].message
+
+
+def test_repo_check_actually_applies_the_boundary_rule(tmp_path):
+    (tmp_path / "twin" / "static").mkdir(parents=True)
+    (tmp_path / "twin" / "domain.py").write_text("from twin.feishu.client import x\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "modules.yaml").write_text("modules:\n  - id: domain\n", encoding="utf-8")
+    (tmp_path / "tests").mkdir()
+    found = conventions.check_repo(tmp_path)
+    assert "layer-boundary" in [violation.rule for violation in found]
+
+
+def test_broad_exception_cannot_be_silently_swallowed():
+    silent = "try:\n    work()\nexcept Exception as exc:\n    pass\n"
+    assert [v.rule for v in conventions.check_silent_exception("twin/x.py", silent)] == ["silent-exception"]
+
+    logged = "try:\n    work()\nexcept Exception as exc:\n    logger.warning('failed: %s', exc)\n"
+    assert conventions.check_silent_exception("twin/x.py", logged) == []
+
+    narrow = "try:\n    import optional\nexcept ImportError:\n    pass\n"
+    assert conventions.check_silent_exception("twin/x.py", narrow) == []

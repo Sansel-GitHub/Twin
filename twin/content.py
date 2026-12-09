@@ -16,25 +16,29 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from sqlalchemy import select
 
+from twin.artifacts import UPLOAD_ID, ArtifactError, ArtifactStore
 from twin.collections import COLLECTION_KEYS, keys_for_tags
-from twin.feishu.inbox import IMAGE_TASK, LINK_TASK, RECORDING_TASK
 from twin.models import ContentCreation, ContentDraft, ContentRecord, Task
 from twin.skills.registry import SkillError
-from twin.skills.service import SKILL_TASK_TYPE, SkillService
-from twin.tools.artifacts import UPLOAD_ID
-from twin.tools.registry import ToolError
-from twin.tools.service import TOOL_TASK_TYPE, ToolService
+from twin.skills.service import SkillService
+from twin.task_types import (
+    IMAGE_TASK,
+    LINK_TASK,
+    MCP_TRANSCRIBE_TASK,
+    RECORDING_TASK,
+    SKILL_TASK_TYPE,
+)
+from twin.text import URL_PATTERN, strip_timestamps
 
 logger = logging.getLogger(__name__)
 
 ANALYSIS_SKILL = "content.traffic"
-MCP_TRANSCRIBE_TASK = "mcp.transcribe"
-LEGACY_ANALYSIS_TOOL = "content.analyze"
 
-SOURCE_LABELS = {"recording": "录音", "link": "视频链接", "image": "图片 OCR", "text": "文字"}
+SOURCE_LABELS = {"recording": "录音", "link": "链接", "image": "图片 OCR", "text": "文字"}
 FEISHU_TYPES = (RECORDING_TASK, LINK_TASK, IMAGE_TASK)
-URL_PATTERN = re.compile(r"https?://[^\s\u3000<>\"'）)】]+")
-TIMESTAMP_PATTERN = re.compile(r"^\s*\[[0-9:.]+\s*-\s*[0-9:.]+\]\s*", re.MULTILINE)
+MARKDOWN_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+MARKDOWN_HEADING = re.compile(r"^#{1,6}\s*", re.MULTILINE)
+MARKDOWN_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 
 
 class ContentError(Exception):
@@ -62,8 +66,9 @@ def _loads(raw: str) -> dict:
 
 
 def readable_text(text: str) -> str:
-    """去掉逐字稿的时间戳前缀，保留正文。"""
-    return TIMESTAMP_PATTERN.sub("", text)
+    """去掉逐字稿时间戳和 X 长文的 Markdown 记号，只留下能进列表的可读正文。"""
+    stripped = MARKDOWN_IMAGE.sub("[图] ", strip_timestamps(text))
+    return MARKDOWN_HEADING.sub("", MARKDOWN_LINK.sub(r"\1", stripped))
 
 
 def preview_text(text: str, limit: int = 240) -> str:
@@ -85,7 +90,7 @@ def link_title(raw: str, url: str) -> str:
     if title:
         return title[:300]
     host = urlsplit(url).hostname or "链接"
-    return f"视频链接 · {host}"
+    return f"链接 · {host}"
 
 
 def _duration(value) -> int:
@@ -124,9 +129,9 @@ def describe_profile(row: Optional[ContentCreation]) -> Optional[dict]:
 
 
 class ContentService:
-    def __init__(self, tools: ToolService, data_dir: Path, skills: SkillService):
-        self.tools = tools
-        self.sessions = tools.session_factory
+    def __init__(self, sessions, artifacts: ArtifactStore, data_dir: Path, skills: SkillService):
+        self.sessions = sessions
+        self.artifacts = artifacts
         self.skills = skills
         self.lock_path = data_dir / ".content-analysis.lock"
         self.enabled = os.getenv("TWIN_CONTENT_ANALYSIS", "1").lower() not in ("0", "false", "no")
@@ -175,9 +180,9 @@ class ContentService:
         if not isinstance(artifact_id, str) or not artifact_id:
             return None
         try:
-            path = self.tools.artifacts.path(artifact_id)
+            path = self.artifacts.path(artifact_id)
             text = path.read_text(encoding="utf-8", errors="replace")[:2_000_000]
-        except (ToolError, OSError):
+        except (ArtifactError, OSError):
             return None
         source_time = parent.created_at if parent is not None else task.created_at
         title = str(content.get("title") or "").strip()
@@ -215,8 +220,8 @@ class ContentService:
         if not text:
             raise ContentError("内容不能为空")
         content_id = uuid4().hex
-        artifact_id = self.tools.artifacts.write_text(content_id, 1, "text", text)
-        path = self.tools.artifacts.path(artifact_id)
+        artifact_id = self.artifacts.write_text(content_id, 1, "text", text)
+        path = self.artifacts.path(artifact_id)
         heading = (title or "").strip() or first_sentence(text) or SOURCE_LABELS["text"]
         with self.sessions() as session:
             row = ContentRecord(
@@ -254,6 +259,7 @@ class ContentService:
         try:
             folder = str(self.path_for(row).parent)
         except ContentNotFound:
+            # 产物可能已被清理；列表仍然要能显示记录里的历史目录。
             pass
         return {
             "id": row.id,
@@ -294,8 +300,8 @@ class ContentService:
 
     def path_for(self, row: ContentRecord) -> Path:
         try:
-            path = self.tools.artifacts.path(row.text_artifact_id)
-        except ToolError as exc:
+            path = self.artifacts.path(row.text_artifact_id)
+        except ArtifactError as exc:
             raise ContentNotFound("content file is missing") from exc
         return path
 
@@ -354,7 +360,6 @@ class ContentService:
                 payload = _loads(task.input_json)
                 if payload.get("content_id") == row.id:
                     analysis_tasks.append(task)
-            analysis_tasks.extend(self._legacy_analysis_tasks(session, row))
             if row.analysis_task_id:
                 current = session.get(Task, row.analysis_task_id)
                 if current is not None and current not in analysis_tasks:
@@ -366,11 +371,11 @@ class ContentService:
             upload_ids = self._upload_ids(source_task, parent)
             files = []
             for task_id in sorted({row.id, *(task.id for task in analysis_tasks)}):
-                if task_id and self.tools.artifacts.remove_task(task_id):
-                    files.append(str(self.tools.artifacts.results / task_id))
+                if task_id and self.artifacts.remove_task(task_id):
+                    files.append(str(self.artifacts.results / task_id))
             for upload_id in sorted(upload_ids):
-                if self.tools.artifacts.remove_upload(upload_id):
-                    files.append(str(self.tools.artifacts.uploads / upload_id))
+                if self.artifacts.remove_upload(upload_id):
+                    files.append(str(self.artifacts.uploads / upload_id))
 
             tasks = [task for task in (source_task, parent, *analysis_tasks) if task is not None]
             records = 0
@@ -389,18 +394,6 @@ class ContentService:
             session.delete(row)
             session.commit()
             return {"deleted": True, "id": content_id, "files": files, "records": records + 1}
-
-    @staticmethod
-    def _legacy_analysis_tasks(session, row: ContentRecord) -> list[Task]:
-        """历史 content.analyze 工具任务；内容删除时仍需一并清理。"""
-        tasks = []
-        for task in session.scalars(select(Task).where(Task.type == TOOL_TASK_TYPE)).all():
-            payload = _loads(task.input_json)
-            files = _object(payload.get("files"))
-            if (payload.get("tool_id") == LEGACY_ANALYSIS_TOOL
-                    and files.get("text") == row.text_artifact_id):
-                tasks.append(task)
-        return tasks
 
     def _upload_ids(self, source_task: Optional[Task], parent: Optional[Task]) -> set:
         upload_ids = set()

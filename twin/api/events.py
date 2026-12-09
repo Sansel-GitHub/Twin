@@ -1,10 +1,12 @@
 import asyncio
 import json
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
-router = APIRouter(prefix="/api", tags=["events"])
+from twin.api.auth import require_owner
+
+router = APIRouter(prefix="/api", tags=["events"], dependencies=[Depends(require_owner)])
 
 
 @router.get("/events")

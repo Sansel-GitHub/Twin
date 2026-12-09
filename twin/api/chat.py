@@ -8,9 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from twin.api.tools import require_owner
+from twin.api.auth import require_owner
 from twin.chat import ChatError, ChatNotFound
-from twin.chat_media import ChatMediaError, extract_url
+from twin.chat_media import ChatMediaError
+from twin.text import extract_url
 
 router = APIRouter(tags=["chat"], dependencies=[Depends(require_owner)])
 

@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-已有管理首页、内置模型网关、任务路由、本地工具注册、Skill 判断层与异步执行。飞书录音、视频链接和图片经本机 MCP 转成文字后，会进入「内容管理」，由本地千问自动分析它在自媒体流量上好在哪。
+已有管理首页、内置模型网关、任务路由、Skill 判断层与异步执行。飞书录音、视频链接和图片经本机 MCP 转成文字后，会进入「内容管理」，由本地千问自动分析它在自媒体流量上好在哪。
 
 ## 快速开始
 
@@ -33,14 +33,13 @@ uvicorn twin.main:app --host 127.0.0.1 --port 2345
 - 事件流（SSE）：`GET http://127.0.0.1:2345/api/events`
 - AI 对话：`GET http://127.0.0.1:2345/chat`
 - 内容管理：`GET http://127.0.0.1:2345/content`
-- Tools 广场：`GET http://127.0.0.1:2345/tools`
 - MCP 接入：`GET http://127.0.0.1:2345/mcp`
 - API 目录：`GET http://127.0.0.1:2345/api`（Swagger 调试仍在 `/docs`）
 - 转写任务与失败重试：`GET http://127.0.0.1:2345/feishu/tasks`
 
 ## 飞书机器人
 
-按 [P0 飞书录音联调](docs/feishu-recordings.md) 创建自建应用、配好 `.env` 并开启长连接；转写走本机 infomcp（SenseVoice / Paraformer），不依赖 Whisper。
+Twin 启动时会自动拉起飞书连接器（`TWIN_FEISHU_SUPERVISOR=0` 可关掉）。打开 `/setup` 用飞书扫码接入（自动创建应用、预置完整权限与事件）；飞书只有这一个接入入口。转写走本机 infomcp（SenseVoice / Paraformer），不依赖 Whisper。
 
 | 你发 | 它做什么 |
 |---|---|
@@ -86,11 +85,10 @@ curl -s -X POST localhost:2345/api/skills/content.traffic/run \
 
 ## 管理后台
 
-导航固定为「管理首页 / AI 对话 / 内容管理 / Skills / Tools 广场 / MCP / API」，所有页面共用同一套头部，不再出现点进 Tools 或 API 后导航消失的情况。
+导航固定为「管理首页 / AI 对话 / 内容管理 / Skills / MCP / API」，所有页面共用同一套头部。
 
 - **内容管理**：`我的创作` 和 `草稿灵感` 共用[内容集合](docs/collections.md)，没有独立页面；在 `/content` 打标、按集合筛选。
 - **Skills**：Twin 的判断方法注册表。第一个 Skill 是 `content.traffic`（内容流量拆解）；提示词、输出契约和版本都在 `skills/` 目录。
-- **Tools 广场**：Twin 自己的本地工具注册表；转写/OCR 已移到 MCP Client，不再维护重复适配器。内容分析已经迁到 Skills，不再走工具进程。
 - **MCP**：同时管理两个方向——Twin 作为 MCP Server 接入 DSH / Claude / Trae，以及 Twin 作为 MCP Client 接入 infomcp 等外部服务。页面可测试连接、发现工具、直接调用。
 - **API**：按标签分组的接口目录，支持筛选；底部有鉴权说明。需要在线调试时再进 FastAPI 自带的 Swagger `/docs`。
 
@@ -104,11 +102,11 @@ Twin 的 MCP 服务是独立 stdio 进程，只调用 Twin 的本机 HTTP API：
 .venv/bin/python -m twin.mcp_server
 ```
 
-暴露 `twin_health`、`content_list`、`content_get`、`content_analyze`、`skills_list`、`skill_run`、`skill_result`、`collections_list`、`collection_items`、`collection_tag`、`task_list`、`tools_list`、`creation_list`、`creation_tag`、`creation_metrics` 十五个工具。Twin 同时作为 MCP Client 接入了 infomcp，可在 `/mcp` 页测试连接、发现 `process/submit/wait/result/list_jobs/cancel` 并直接调用。
+暴露 `twin_health`、`content_list`、`content_get`、`content_analyze`、`skills_list`、`skill_run`、`skill_result`、`collections_list`、`collection_items`、`collection_tag`、`task_list`、`creation_list`、`creation_tag`、`creation_metrics` 十四个工具。Twin 同时作为 MCP Client 接入了 infomcp，可在 `/mcp` 页测试连接、发现 `process/submit/wait/result/list_jobs/cancel` 并直接调用。
 
-它和 Tools 广场不是二选一：
+三条边界：
 
-- Skills 承载判断方法，Tools 广场承载需要本机进程执行的工具。
+- Skills 承载判断方法。
 - MCP Server 让外部 Agent 用 Twin，包括列出和运行 Skill。
 - MCP Client 让 Twin 用外部 MCP 服务；转写/OCR 现在就走 infomcp，新增服务不需要改代码。
 
@@ -197,14 +195,6 @@ python -m twin.brief --cards
 
 人格档案是配置不是语料，首次运行会生成 `data/profile.md`，直接改那个文件。
 
-## 本地工具
-
-```bash
-python -m twin.tools register examples/tools/text-stats --enable
-```
-
-打开 `http://127.0.0.1:2345/tools` 查看实际注册和可用状态。用户可把 [工具开发与注册规范](docs/tool-development.md) 交给另一个 AI 开发视频转写、下载或其他工具。文档包含清单示例、API 调用和文件交接的方式。
-
 ## 目录
 
 ```
@@ -217,7 +207,10 @@ twin/
 ├── gateway.py       # OpenAI 兼容网关客户端
 ├── model_gateway.py # 内置模型发现、转发与调用记录
 ├── knowledge.py     # Qdrant 四命名空间（me/books/method/benchmark）
-├── tools/           # 本地工具登记、文件产物与后台执行
+├── artifacts.py     # 任务产物：上传、写入与取回（data/artifacts）
+├── task_types.py    # 任务类型常量（飞书/入库/Skills 共用）
+├── text.py          # 链接与逐字稿的共享文本规则
+├── clock.py         # 统一 UTC 时间
 ├── skills/          # Skill 注册表、通用执行器与 skill.run 任务队列
 ├── feishu/          # 长连接接收、附件下载与录音回传
 ├── collections.py   # 内容集合配置（我的创作 / 草稿灵感）
@@ -226,11 +219,11 @@ twin/
 ├── chat_media.py    # 对话附件/链接的 MCP 转写与 OCR
 ├── ingest.py         # Feishu/Web 共用的内容入库（mcp.transcribe）
 ├── content.py       # 内容收拢、排队 content.traffic Skill、打开文件夹
-├── mcp_server.py    # 对外 MCP stdio 服务（内容/任务/工具/Skill）
+├── mcp_server.py    # 对外 MCP stdio 服务（内容/任务/Skill）
 ├── mcp_client.py    # Twin 作为 MCP Client 连接外部服务
 ├── api/             # HTTP 接口
 └── main.py          # 应用装配
-docs/modules.yaml    # 模块清单（维护员与后台的共同依据）
+docs/modules.yaml    # 模块地图（check_conventions 会检查覆盖）
 scripts/gateway_check.py
 skills/              # Skill 包（content.traffic/...）
 tests/

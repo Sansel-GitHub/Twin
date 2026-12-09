@@ -1,45 +1,27 @@
 import json
-import secrets
 from pathlib import Path
-from typing import Any, Dict
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import select
 
+from twin.api.auth import require_owner
 from twin.api.tasks import serialize
-from twin.api.tools import require_owner
-from twin.feishu.inbox import RECORDING_TASK, object_value, receive_message
 from twin.models import Task
+from twin.task_types import RECORDING_TASK
 
 router = APIRouter(prefix="/feishu", tags=["feishu"])
 
 
-@router.post("/events")
-def receive_event(request: Request, payload: Dict[str, Any] = Body(...)):
-    settings = request.app.state.settings
-    expected = settings.feishu_verification_token
-    if not expected:
-        raise HTTPException(status_code=503, detail="Feishu HTTP callback is not configured")
-    token = object_value(payload.get("header")).get("token") or payload.get("token")
-    if not isinstance(token, str) or not secrets.compare_digest(expected.encode(), token.encode()):
-        raise HTTPException(status_code=403, detail="invalid verification token")
-    if payload.get("type") == "url_verification":
-        return {"challenge": payload.get("challenge", "")}
-    with request.app.state.tools.session_factory() as session:
-        receive_message(session, payload, settings.feishu_owner_open_id, settings.feishu_app_id)
-    return {"code": 0, "msg": "ok"}
-
-
 @router.get("/recordings/{task_id}", dependencies=[Depends(require_owner)])
 def recording_status(task_id: str, request: Request):
-    with request.app.state.tools.session_factory() as session:
+    with request.app.state.sessions() as session:
         return serialize_recording(get_recording(session, task_id))
 
 
 @router.get("/recordings", dependencies=[Depends(require_owner)])
 def list_recordings(request: Request):
-    with request.app.state.tools.session_factory() as session:
+    with request.app.state.sessions() as session:
         rows = session.scalars(select(Task).where(Task.type == RECORDING_TASK).order_by(Task.created_at.desc()).limit(50))
         return [serialize_recording(task) for task in rows]
 

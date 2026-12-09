@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 import uvicorn
 
-from twin.content import MCP_TRANSCRIBE_TASK
 from twin.models import ContentDraft, ContentRecord, Task
+from twin.task_types import MCP_TRANSCRIBE_TASK
 
 CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
@@ -36,7 +36,7 @@ def seeded_app(settings, monkeypatch):
 
     app = create_app(settings)
     task_id = "a" * 32
-    artifact_id = app.state.tools.artifacts.write_text(
+    artifact_id = app.state.artifacts.write_text(
         task_id, 1, "transcript", "这是一条用来验证内容管理按钮的测试内容。",
     )
     output = {
@@ -49,8 +49,8 @@ def seeded_app(settings, monkeypatch):
             "duration_seconds": 0,
         },
     }
-    path = app.state.tools.artifacts.path(artifact_id)
-    with app.state.tools.session_factory() as session:
+    path = app.state.artifacts.path(artifact_id)
+    with app.state.sessions() as session:
         session.add(Task(
             id=task_id, type=MCP_TRANSCRIBE_TASK, status="succeeded", stage="done",
             title="UI 测试内容", attempts=1, input_json="{}",

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from twin.api.tools import require_owner
+from twin.api.auth import require_owner
 from twin.content import ContentError, ContentNotFound
 
 router = APIRouter(tags=["collections"], dependencies=[Depends(require_owner)])

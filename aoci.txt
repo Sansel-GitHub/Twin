@@ -1,7 +1,7 @@
 #AOCI-ROOT-MANIFEST: 1
 #Format-Version: cognition-volumes/v1
 #Locale: zh-CN
-#Project: content-twin
-#Global-Invariants: -
+#Project: Twin 是本机运行的数字分身内容平台：飞书与网页把录音、链接、图片和 X 长文经 MCP 转成文字，进入内容管理并自动做流量分析；Skills 承载判断方法，模型网关提供本地与云端模型。
+#Global-Invariants: 服务层不得 import twin.api 或 twin.feishu（组合根 main.py 除外）；任务类型只由 task_types.py 定义，链接与时间戳规则只在 text.py；失败必须可见，宽泛异常不得静默 pass；新增 twin/ 顶层模块必须登记 docs/modules.yaml；管理页共享 admin.js 的 Admin 函数，Markdown 渲染先整体转义；产物统一在 data/artifacts。
 #Volume: id=meta kind=meta path=aoci.meta.txt format=meta-v1 depends=- state=enabled
 #Volume: id=code kind=code path=aoci.code.txt format=object-fras-v2 depends=meta state=enabled

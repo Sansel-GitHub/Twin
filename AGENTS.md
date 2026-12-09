@@ -8,8 +8,11 @@
 - 管理页的 HTTP 请求走 `Admin.request` / `requestJSON` / `requestText` / `requestAny`；只有 `chat.html` 的 SSE 流与附件上传可以直接 `fetch`。
 - 新增静态资源不需要新路由：`/static/{name}` 统一提供 `twin/static/` 下的文件。
 - 失败必须可见：错误信息展示响应体里的 `detail`，缺失时用 `HTTP <状态码>`，不要吞掉。
+- 宽泛异常（`except Exception`）后不能只 `pass`/`continue`：要么记录日志，要么转成用户可见错误；`check_conventions` 会拦下静默吞错。
 - Python 必须过 `ruff check`（E/F/B/I：未定义名、未用导入或变量、可疑 bug、导入顺序；配置在 `pyproject.toml`）。不用 `# noqa` 消音，除非那一行写明为什么是误报。
 - Python 还必须过 `mypy`（配置在 `pyproject.toml`，只检查 `twin/`）。ORM 模型用 `Mapped[T] = mapped_column(...)` 声明类型；新增字段照这个写，别再退回裸 `Column(...)`。
+- 服务层（`twin/*.py`，除组合根 `twin/main.py`）不得 import `twin.api` / `twin.feishu`；任务类型常量放 `twin/task_types.py`，链接/时间戳规则放 `twin/text.py`。`check_conventions` 会拦住反向依赖。
+- 新增或重命名 `twin/` 顶层模块时，同步登记到 `docs/modules.yaml`；漏登记会被 `check_conventions` 拦下。
 
 检查入口：
 
@@ -17,6 +20,7 @@
 pytest -q                             # 唯一入口：ruff、mypy、约定检查、前端行为测试都在里面
 python scripts/check_conventions.py   # 只想看约定问题时单独跑
 node --test tests/js/admin.test.cjs   # 只想看共享前端行为时单独跑
+.venv/bin/python -m coverage run --source=twin -m pytest -q && .venv/bin/python -m coverage report  # 看覆盖率
 ```
 
 首次装依赖（含 lint 工具）：`pip install -r requirements-dev.txt`。
