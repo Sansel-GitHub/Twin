@@ -61,3 +61,13 @@ def test_start_refuses_when_port_is_taken_by_something_else(monkeypatch):
     monkeypatch.setattr(service, "health_ok", lambda port, timeout=1.0: False)
     monkeypatch.setattr(service, "port_pids", lambda port: [999])
     assert service.start(2345) == 1
+
+
+def test_port_is_remembered_per_checkout(tmp_path, monkeypatch):
+    """一台机器上装了几个 checkout 时，restart 不能一律回落到 2345 去踩别人。"""
+    monkeypatch.setattr(service, "PORT_FILE", tmp_path / "twin.port")
+    assert service.read_port() == 2345
+    (tmp_path / "twin.port").write_text("2350\n", encoding="utf-8")
+    assert service.read_port() == 2350
+    (tmp_path / "twin.port").write_text("garbage", encoding="utf-8")
+    assert service.read_port() == 2345

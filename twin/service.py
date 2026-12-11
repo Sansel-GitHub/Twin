@@ -20,6 +20,8 @@ import httpx
 from twin.config import ROOT
 
 PID_FILE = ROOT / "logs" / "twin.pid"
+PORT_FILE = ROOT / "logs" / "twin.port"
+DEFAULT_PORT = 2345
 LOG_FILE = ROOT / "logs" / "twin.log"
 PLIST_PATH = Path.home() / "Library" / "LaunchAgents" / "ai.twin.server.plist"
 LABEL = "ai.twin.server"
@@ -31,6 +33,14 @@ def read_pid(path: Path = PID_FILE) -> Optional[int]:
         return int(path.read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
         return None
+
+
+def read_port(default: int = DEFAULT_PORT) -> int:
+    """记住上次实际用的端口：一台机器上可能装着好几个 checkout，默认 2345 会互相踩。"""
+    try:
+        return int(PORT_FILE.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return default
 
 
 def alive(pid: int) -> bool:
@@ -109,7 +119,7 @@ def terminate(pid: int) -> bool:
     return True
 
 
-def start(port: int = 2345) -> int:
+def start(port: int = DEFAULT_PORT) -> int:
     if launchd_loaded():
         if health_ok(port):
             print(f"Twin 由 launchd（{LABEL}）托管，已经在 http://127.0.0.1:{port} 运行")
@@ -133,6 +143,7 @@ def start(port: int = 2345) -> int:
             cwd=str(ROOT), stdout=log, stderr=log, start_new_session=True,
         )
     PID_FILE.write_text(str(process.pid), encoding="utf-8")
+    PORT_FILE.write_text(str(port), encoding="utf-8")
     if not wait_healthy(port):
         print(f"Twin 没起来（pid {process.pid}，端口 {port}）。日志末尾：\n{tail()}", file=sys.stderr)
         return 1
@@ -140,7 +151,7 @@ def start(port: int = 2345) -> int:
     return 0
 
 
-def stop(port: int = 2345) -> int:
+def stop(port: int = DEFAULT_PORT) -> int:
     actions = []
     if launchd_loaded():
         # 只杀进程不摘 launchd，它会立刻把进程拉回来，看起来像"停不掉"。
@@ -152,6 +163,7 @@ def stop(port: int = 2345) -> int:
         terminate(pid)
         actions.append(f"已停止本脚本启动的进程（pid {pid}）")
     PID_FILE.unlink(missing_ok=True)
+    PORT_FILE.unlink(missing_ok=True)
     for leftover in twin_pids(port):
         terminate(leftover)
         actions.append(f"已停止端口上遗留的 Twin 进程（pid {leftover}）")
@@ -163,12 +175,13 @@ def stop(port: int = 2345) -> int:
     return 0
 
 
-def restart(port: int = 2345) -> int:
-    stop(port)
-    return start(port)
+def restart(port: Optional[int] = None) -> int:
+    target = port or read_port()
+    stop(target)
+    return start(target)
 
 
-def status(port: int = 2345) -> int:
+def status(port: int = DEFAULT_PORT) -> int:
     pid = read_pid()
     running = health_ok(port)
     if running:
@@ -249,18 +262,20 @@ def uninstall_launchd() -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m twin.service", description="Twin 本机服务管理")
     parser.add_argument("command", choices=("start", "stop", "restart", "status", "install", "uninstall"))
-    parser.add_argument("--port", type=int, default=2345)
+    parser.add_argument("--port", type=int, default=None,
+                        help="默认沿用这个 checkout 上次启动的端口")
     args = parser.parse_args(argv)
+    port = args.port or read_port()
     if args.command == "start":
-        return start(args.port)
+        return start(port)
     if args.command == "stop":
-        return stop(args.port)
+        return stop(port)
     if args.command == "restart":
-        return restart(args.port)
+        return restart(port)
     if args.command == "status":
-        return status(args.port)
+        return status(port)
     if args.command == "install":
-        return install_launchd(args.port)
+        return install_launchd(port)
     return uninstall_launchd()
 
 
