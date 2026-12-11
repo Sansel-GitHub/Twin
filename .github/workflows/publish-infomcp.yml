@@ -20,6 +20,8 @@ jobs:
     environment: pypi
     permissions:
       id-token: write
+      # pypa/gh-action-pypi-publish 默认会生成 PEP 740 证明，缺这一项会在 Publish 步骤失败。
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

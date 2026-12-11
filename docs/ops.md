@@ -45,7 +45,7 @@ launchctl print gui/$(id -u)/ai.twin.server | head -5
 ## 发布（给人看的一键脚本）
 
 仓库根目录的 `发布.command` 双击即可：提交本地改动 → 推 `github main`（pre-push 会先跑测试）
-→ 需要时把 infomcp 发到 PyPI。
+→ 同步到 Gitee（`origin`，`https://gitee.com/sansel/Twin`，跳过重复测试）→ 需要时把 infomcp 发到 PyPI。
 
 - **推 `main` 不会发 PyPI**，只有 `infomcp-v*` 的 tag 才触发 `.github/workflows/publish-infomcp.yml`。
 - 发新版 infomcp：改 `mcp-servers/info-mcp/infomcp/__init__.py` 的 `__version__`，双击脚本，

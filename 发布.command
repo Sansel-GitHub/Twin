@@ -1,7 +1,7 @@
 #!/bin/bash
 # 双击运行（或在终端里执行 ./发布.command）：
 #   1. 把本地改动提交到 main
-#   2. 推到 GitHub（pre-push 钩子会先跑一遍测试，约 1~2 分钟）
+#   2. 推到 GitHub（pre-push 钩子会先跑一遍测试，约 1~2 分钟），再同步到 Gitee
 #   3. infomcp 的版本号比 PyPI 上高时，打 tag 推上去，CI 自动发布到 PyPI
 # 推送 main 本身不会发 PyPI：只有 infomcp-v* 的 tag 才会触发发布。
 
@@ -9,6 +9,7 @@ set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 
 REMOTE=github
+MIRROR=origin   # Gitee 镜像，https://gitee.com/sansel/Twin
 BRANCH=main
 PYPI_PACKAGE=infomcp
 VERSION_FILE=mcp-servers/info-mcp/infomcp/__init__.py
@@ -74,7 +75,17 @@ if ! git push "$REMOTE" "$BRANCH"; then
   git push "$REMOTE" "$BRANCH" || die "推送仍然失败，检查网络或 SSH key"
 fi
 head_sha=$(git rev-parse --short HEAD)
-echo "已推送：$head_sha"
+echo "已推送：${REMOTE} $head_sha"
+
+step "同步到 Gitee（$MIRROR）"
+# 测试已经在上面那一轮跑过了，这里不再跑钩子。
+if git push --no-verify "$MIRROR" "$BRANCH"; then
+  echo "Gitee 已同步：https://gitee.com/sansel/Twin"
+else
+  warn "Gitee 没推上去（多半是登录状态）。GitHub 已经是新的；在你自己的终端里跑一次："
+  warn "  git push $MIRROR $BRANCH"
+  warn "登录过一次之后，双击脚本就能一直同步了。"
+fi
 
 # ---------- 3. PyPI（可选） ----------
 step "检查 infomcp 是否需要发 PyPI"
@@ -111,6 +122,7 @@ fi
 
 step "结果"
 printf 'GitHub  %s %s\n' "$REMOTE" "$head_sha"
+printf 'Gitee   https://gitee.com/sansel/Twin\n'
 printf '待发布  https://github.com/Sansel-GitHub/Twin/actions\n'
 printf 'PyPI    https://pypi.org/project/%s/\n' "$PYPI_PACKAGE"
 finish 0
