@@ -156,6 +156,7 @@ if [ "$CLOUD_ONLY" = "1" ]; then
     warn "云模式需要 TWIN_DEEPSEEK_API_KEY：加 --deepseek-key，或之后手动填进 .env。"
   fi
 fi
+set_env TWIN_MCP_BASE_URL "http://127.0.0.1:$PORT"
 if [ "$FRESH_ENV" = "1" ] || [ "$BASE_SET" = "1" ]; then
   set_env TWIN_LOCAL_MODEL_BASE_URL "$BASE_URL"
 fi
