@@ -124,6 +124,8 @@ infomcp models --check     # 模型落在 ~/Library/Application Support/infomcp
 | 抖音总是失败 | 没装 Chrome，或网络到不了抖音；优先用公开作品短链 |
 | 飞书报 99991672 | 权限没补全，回 `/setup` 补一次 |
 | 模型下载中断 | 重跑 `./install.sh`，已下载的会跳过 |
+| PyPI 太慢、`uv pip install` 卡住 | 换镜像重跑：`UV_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple ./install.sh` |
+| `brew install ollama` 卡在下载 | 国内网络到 ghcr.io 常常超时，改用官网安装包：<https://ollama.com/download/mac> |
 | 装完过一会页面打不开 | 进程可能被会话回收：`.venv/bin/python -m twin.service status`，没在跑就 `start` |
 | `twin.service install` 报 5: Input/output error | 不在登录会话里，换自己的 Terminal 重跑 |
 | 想彻底重来 | 删 `.venv` 与 `mcp-servers/*/.venv`，保留 `.env` 和 `data/` 后重跑 |

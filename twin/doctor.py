@@ -178,11 +178,21 @@ def check_infomcp(python_path: str, cwd: str, registered: bool = False) -> Check
     return Check("infomcp", OK, cwd or python_path)
 
 
-def check_twin(status: Optional[Callable[[str], Optional[dict]]] = None) -> Check:
-    url = os.environ.get("TWIN_MCP_BASE_URL", "http://127.0.0.1:2345")
+def twin_url(port: Optional[int] = None) -> str:
+    return os.environ.get("TWIN_MCP_BASE_URL") or f"http://127.0.0.1:{port or 2345}"
+
+
+def check_twin(status: Optional[Callable[[str], Optional[dict]]] = None,
+               port: Optional[int] = None) -> Check:
+    url = twin_url(port)
     payload = (status or _twin_status)(url)
     if payload is None:
         return Check("Twin 服务", INFO, "尚未启动", "python -m twin.service start")
+    root = payload.get("root")
+    if root and Path(root).resolve() != ROOT.resolve():
+        # 同一台机器上可能有好几个 checkout（比如另一个端口装的测试实例），那不是"旧代码"。
+        return Check("Twin 服务", INFO, f"{url} 上跑的是另一个目录的 Twin（{root}）",
+                     "这个仓库的实例还没启动：python -m twin.service start")
     stale = stale_modules(payload)
     if stale:
         # 代码改了但进程没重启时，用户会以为「修了还是不行」；这里直接点出来。
@@ -207,6 +217,7 @@ def _local_upstream(registered: Optional[Model], fallback: str) -> str:
 def run_checks(settings: Settings, *, base_url: Optional[str] = None,
                models: Optional[Callable[[str, str], List[str]]] = None,
                status: Optional[Callable[[str], Optional[dict]]] = None,
+               port: Optional[int] = None,
                which: Callable[[str], Optional[str]] = shutil.which) -> List[Check]:
     # 服务地址、密钥和上游模型名都可能在管理页改过并存进 gateway-registry.json；以那里为准，否则自检会给出过期结论。
     try:
@@ -231,7 +242,7 @@ def run_checks(settings: Settings, *, base_url: Optional[str] = None,
         checks.append(Check("向量模型", INFO, settings.local_embed_upstream_model, "云-only 下语料/简报需要它能访问"))
         checks.append(check_ffmpeg(which))
         checks.append(check_infomcp(infomcp_python, infomcp_cwd, infomcp_registered))
-        checks.append(check_twin(status))
+        checks.append(check_twin(status, port))
         return checks
     try:
         names = probe(url, api_key)
@@ -243,7 +254,7 @@ def run_checks(settings: Settings, *, base_url: Optional[str] = None,
         checks.extend(check_models(names, chat, embed))
     checks.append(check_ffmpeg(which))
     checks.append(check_infomcp(infomcp_python, infomcp_cwd, infomcp_registered))
-    checks.append(check_twin(status))
+    checks.append(check_twin(status, port))
     checks.append(check_cloud(providers.get("deepseek")))
     return checks
 
@@ -270,6 +281,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m twin.doctor", description="检查 Twin 的本地依赖与模型服务")
     parser.add_argument("--json", action="store_true", help="输出机器可读的检查结果")
     parser.add_argument("--base-url", default="", help="临时覆盖 TWIN_LOCAL_MODEL_BASE_URL")
+    parser.add_argument("--port", type=int, default=None, help="Twin 自己的端口（默认 2345）")
     args = parser.parse_args(argv)
 
     try:
@@ -277,7 +289,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     except ValueError as exc:
         print(f"[x] {exc}", file=sys.stderr)
         return 2
-    checks = run_checks(settings, base_url=args.base_url or None)
+    checks = run_checks(settings, base_url=args.base_url or None, port=args.port)
     if args.json:
         print(json.dumps([asdict(check) for check in checks], ensure_ascii=False, indent=2))
     else:

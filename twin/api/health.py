@@ -46,6 +46,7 @@ async def healthz(request: Request):
         "status": "ok",
         "version": __version__,
         "started_at": STARTED_AT.isoformat() + "Z",
+        "root": str(ROOT),
         "modules": MODULE_MTIMES or loaded_modules(),
         "gateway": "/v1" if settings.use_embedded_gateway else settings.gateway_base_url,
         "gateway_mode": "embedded" if settings.use_embedded_gateway else "external",

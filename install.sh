@@ -207,7 +207,7 @@ install_repo_mcp mcp-servers/xinfo XINFO
 
 if [ "$WITH_DOCTOR" = "1" ]; then
   log "[6/6] 自检"
-  .venv/bin/python -m twin.doctor || die "自检没通过：按上面的提示修好，再重跑 ./install.sh（已经装好的步骤会自动跳过）。"
+  .venv/bin/python -m twin.doctor --port "$PORT" || die "自检没通过：按上面的提示修好，再重跑 ./install.sh（已经装好的步骤会自动跳过）。"
 fi
 
 if [ "$WITH_START" = "1" ]; then

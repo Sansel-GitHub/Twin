@@ -137,6 +137,23 @@ def test_running_service_with_stale_code_is_flagged(settings):
     assert "twin.service restart" in check.hint
 
 
+def test_service_from_another_checkout_is_not_called_stale(settings):
+    """一台机器上可能有多个 checkout：端口上那个不是旧代码，是别人家的进程。"""
+    checks = doctor.run_checks(settings, models=lambda url, key: ["x"], status=lambda url: {
+        "root": "/tmp/somewhere-else", "modules": {"twin/doctor.py": 1.0}}, which=lambda name: None)
+    check = named(checks, "Twin 服务")
+    assert check.status == doctor.INFO
+    assert "另一个目录" in check.detail
+    assert "旧代码" not in check.detail
+
+
+def test_check_twin_probes_the_given_port(monkeypatch):
+    monkeypatch.delenv("TWIN_MCP_BASE_URL", raising=False)
+    seen = []
+    doctor.check_twin(status=lambda url: seen.append(url), port=2350)
+    assert seen == ["http://127.0.0.1:2350"]
+
+
 def test_fresh_service_is_not_flagged(settings):
     from datetime import datetime, timezone
 

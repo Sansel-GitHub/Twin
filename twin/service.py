@@ -67,10 +67,64 @@ def tail(path: Path = LOG_FILE, lines: int = 12) -> str:
         return ""
 
 
+def launchd_loaded() -> bool:
+    """launchd 里是否注册着本服务。注册着就由它托管，手动再起一个会抢端口。"""
+    if sys.platform != "darwin":
+        return False
+    result = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/{LABEL}"],
+                            capture_output=True, text=True)
+    return result.returncode == 0
+
+
+def _cmdline(pid: int) -> str:
+    result = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True)
+    return result.stdout
+
+
+def port_pids(port: int) -> List[int]:
+    """正在监听这个端口的进程。"""
+    result = subprocess.run(["lsof", "-nP", "-tiTCP:%d" % port, "-sTCP:LISTEN"],
+                            capture_output=True, text=True)
+    return [int(line) for line in result.stdout.split() if line.isdigit()]
+
+
+def twin_pids(port: int) -> List[int]:
+    """端口上的 Twin 进程，包括上次重启没清干净、自己不知道的那一个。"""
+    return [pid for pid in port_pids(port) if "twin.main:app" in _cmdline(pid)]
+
+
+def terminate(pid: int) -> bool:
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return False
+    for _ in range(20):
+        if not alive(pid):
+            return True
+        time.sleep(0.25)
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        return True
+    return True
+
+
 def start(port: int = 2345) -> int:
+    if launchd_loaded():
+        if health_ok(port):
+            print(f"Twin 由 launchd（{LABEL}）托管，已经在 http://127.0.0.1:{port} 运行")
+            return 0
+        print(f"launchd 里有 {LABEL}，它会自己把 Twin 拉起来；要改成手动管理先跑 "
+              "python -m twin.service uninstall", file=sys.stderr)
+        return 1
     if health_ok(port):
         print(f"Twin 已经在 http://127.0.0.1:{port} 运行")
         return 0
+    occupied = port_pids(port)
+    if occupied:
+        print(f"端口 {port} 被 pid {', '.join(map(str, occupied))} 占着，不是 Twin 也能是别的程序。"
+              f"先确认：lsof -nP -iTCP:{port} -sTCP:LISTEN", file=sys.stderr)
+        return 1
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     with LOG_FILE.open("ab") as log:
         process = subprocess.Popen(
@@ -87,25 +141,25 @@ def start(port: int = 2345) -> int:
 
 
 def stop(port: int = 2345) -> int:
+    actions = []
+    if launchd_loaded():
+        # 只杀进程不摘 launchd，它会立刻把进程拉回来，看起来像"停不掉"。
+        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"],
+                       capture_output=True, text=True)
+        actions.append(f"已从 launchd 摘掉 {LABEL}")
     pid = read_pid()
-    if pid is None or not alive(pid):
-        PID_FILE.unlink(missing_ok=True)
-        if health_ok(port):
-            print("端口上还有 Twin 在跑，但不是本脚本启动的；用 lsof -ti tcp:%d | xargs kill 处理" % port,
-                  file=sys.stderr)
-            return 1
+    if pid is not None and alive(pid):
+        terminate(pid)
+        actions.append(f"已停止本脚本启动的进程（pid {pid}）")
+    PID_FILE.unlink(missing_ok=True)
+    for leftover in twin_pids(port):
+        terminate(leftover)
+        actions.append(f"已停止端口上遗留的 Twin 进程（pid {leftover}）")
+    if not actions:
         print("Twin 没有在运行")
         return 0
-    os.kill(pid, signal.SIGTERM)
-    for _ in range(20):
-        if not alive(pid):
-            PID_FILE.unlink(missing_ok=True)
-            print(f"已停止（pid {pid}）")
-            return 0
-        time.sleep(0.25)
-    os.kill(pid, signal.SIGKILL)
-    PID_FILE.unlink(missing_ok=True)
-    print(f"进程没响应 SIGTERM，已强制结束（pid {pid}）")
+    for action in actions:
+        print(action)
     return 0
 
 
@@ -118,8 +172,16 @@ def status(port: int = 2345) -> int:
     pid = read_pid()
     running = health_ok(port)
     if running:
-        owner = f"pid {pid}" if pid is not None and alive(pid) else "由 launchd 或别的进程托管"
+        if launchd_loaded():
+            owner = f"launchd {LABEL}"
+        elif pid is not None and alive(pid):
+            owner = f"pid {pid}"
+        else:
+            owner = "另一个进程（不是本脚本启动的）"
         print(f"运行中：http://127.0.0.1:{port}（{owner}）")
+        extra = len(twin_pids(port))
+        if extra > 1:
+            print(f"注意：端口上有 {extra} 个 Twin 进程，旧的没退干净；跑 python -m twin.service restart 收掉")
         return 0
     print(f"没有响应：http://127.0.0.1:{port}")
     return 1

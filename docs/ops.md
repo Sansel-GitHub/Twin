@@ -21,6 +21,11 @@ tail -f logs/twin.log                       # 日志
 .venv/bin/python -m twin.service uninstall  # bootout 并删除 plist
 ```
 
+**别让两套东西同时管同一个端口。** launchd 有 KeepAlive，手动起的进程占着端口时它会
+每 10 秒重启一次、静默失败，`launchctl list` 里只会看到一个不断变化的退出码。现在
+`stop` 和 `restart` 会先 `bootout` 掉 launchd 再收拾端口上遗留的 Twin 进程，
+`start` 发现 launchd 已托管时不会再起第二个；`status` 会点出端口上有几个 Twin 进程。
+
 `install` 会按当前仓库和 Python 路径生成 `~/Library/LaunchAgents/ai.twin.server.plist`
 （RunAtLoad + KeepAlive），不需要手改模板。注意 `ProgramArguments` 必须是
 `.venv/bin/python -m uvicorn`，不要用 `.venv/bin/uvicorn`——后者在 launchd 下会因为

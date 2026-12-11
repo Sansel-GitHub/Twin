@@ -33,3 +33,31 @@ def test_alive_distinguishes_running_and_finished_processes():
 
 def test_health_ok_is_false_for_a_closed_port():
     assert service.health_ok(9, timeout=0.3) is False
+
+
+def test_twin_pids_only_counts_twin_listeners(monkeypatch):
+    monkeypatch.setattr(service, "port_pids", lambda port: [11, 22])
+    monkeypatch.setattr(service, "_cmdline", lambda pid: "uvicorn twin.main:app" if pid == 11 else "Google Chrome")
+    assert service.twin_pids(2345) == [11]
+
+
+def test_stop_boots_out_launchd_and_reaps_leftovers(tmp_path, monkeypatch):
+    """launchd 还托管着的时候只杀进程会被立刻拉回来，所以先摘 launchd。"""
+    calls = []
+    monkeypatch.setattr(service, "PID_FILE", tmp_path / "twin.pid")
+    monkeypatch.setattr(service, "launchd_loaded", lambda: True)
+    monkeypatch.setattr(service, "read_pid", lambda path=None: None)
+    monkeypatch.setattr(service, "twin_pids", lambda port: [4242])
+    monkeypatch.setattr(service, "terminate", lambda pid: calls.append(("kill", pid)))
+    monkeypatch.setattr(service.subprocess, "run",
+                        lambda cmd, **kwargs: calls.append(("run", cmd)) or subprocess.CompletedProcess(cmd, 0))
+    assert service.stop(2345) == 0
+    assert ("run", ["launchctl", "bootout", f"gui/{os.getuid()}/ai.twin.server"]) in calls
+    assert ("kill", 4242) in calls
+
+
+def test_start_refuses_when_port_is_taken_by_something_else(monkeypatch):
+    monkeypatch.setattr(service, "launchd_loaded", lambda: False)
+    monkeypatch.setattr(service, "health_ok", lambda port, timeout=1.0: False)
+    monkeypatch.setattr(service, "port_pids", lambda port: [999])
+    assert service.start(2345) == 1
