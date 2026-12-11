@@ -55,16 +55,28 @@ def _detail_page(url: str) -> bool:
 
 
 def _wait_player(page) -> tuple[float, str, str]:
-    """轮询播放器；被换成精选页时立刻失败交给重试，不为一个不会出现的播放器干等。"""
+    """轮询播放器；被换成精选页时立刻失败交给重试，不为一个不会出现的播放器干等。
+
+    抖音页面加载时会自己跳转一次，`evaluate` 正好撞上就会抛
+    "Execution context was destroyed"。那只是这一次取数被打断，不是页面坏了：
+    等跳转落定再取，不能因此整轮失败——否则用户看到的就是「重试 3 次仍然失败」。
+    """
     deadline = monotonic() + PLAYER_TIMEOUT
+    broken_context = ""
     while monotonic() < deadline:
         if not _detail_page(page.url):
             raise RuntimeError("抖音把匿名会话从作品页换成了精选页")
-        value = page.evaluate(PLAYER_JS)
+        try:
+            value = page.evaluate(PLAYER_JS)
+        except Exception as exc:  # noqa: BLE001 - 页面跳转会打断 evaluate，重取即可
+            broken_context = str(exc)[:120]
+            page.wait_for_timeout(300)
+            continue
         if value:
             return value[0], value[1], value[2]
         page.wait_for_timeout(500)
-    raise RuntimeError(f"作品页 {PLAYER_TIMEOUT} 秒内没有放出可播放的视频")
+    reason = f"（{broken_context}）" if broken_context else ""
+    raise RuntimeError(f"作品页 {PLAYER_TIMEOUT} 秒内没有放出可播放的视频{reason}")
 
 
 def extract_wav(url: str, wav: Path) -> None:

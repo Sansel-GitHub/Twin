@@ -174,7 +174,7 @@ server.py[EN7T]: F:douyin-mcp 的 MCP stdio 入口，用 douyin_asr 工具把抖
 ===/<repository>/mcp-servers/douyin-mcp/douyin_mcp/engine/===
 asr.py[DA7S]: F:SenseVoice 识别抖音音轨：按线程缓存 recognizer、分块转写并返回文本与时长 | R:code:mcp-servers/douyin-mcp/douyin_mcp/config.py | A:transcribe | S:recognizer 按线程隔离，避免并发共享导致竞态与内存翻倍；模型首次调用才加载，失败要抛可见错误而不是返回空文本。
 audio.py[DH5T]: F:音轨转码：把下载或抓到的媒体统一转成 16 kHz 单声道 WAV | R:code:mcp-servers/douyin-mcp/douyin_mcp/engine/asr.py | A:extract_wav | S:必须带 -vn 且重采样到 16k 单声道，否则 sherpa-onnx 读不了；ffmpeg 路径统一从 config.find_ffmpeg 取，不写死。
-douyin.py[IN7S]: F:用本机 Chrome 打开抖音公开作品页，从播放器抓媒体并转 WAV 的音轨回退通道 | R:code:mcp-servers/douyin-mcp/douyin_mcp/server.py, code:mcp-servers/douyin-mcp/douyin_mcp/engine/audio.py | A:extract_wav, _wait_player, PLAYER_JS, PAGE_HOSTS | S:匿名会话被换成精选页要立即失败并重开作品页（ATTEMPTS=3）；媒体只接受 https 的 *.douyinvod.com 且 mime_type 为 audio_/video_，另有 128 MiB 与 30 秒双重上限；成品时长与播放器 duration 差超过 0.5 秒即判失败。
+douyin.py[IN7S]: F:用本机 Chrome 打开抖音公开作品页，从播放器抓媒体并转 WAV 的音轨回退通道 | R:code:mcp-servers/douyin-mcp/douyin_mcp/server.py, code:mcp-servers/douyin-mcp/douyin_mcp/engine/audio.py | A:extract_wav, _wait_player, PLAYER_JS, PAGE_HOSTS | S:匿名会话被换成精选页要立即失败并重开作品页（ATTEMPTS=3）；evaluate 被页面自身跳转打断只算一次取数失败，要等跳转落定重取，不能整轮作废；媒体只接受 https 的 *.douyinvod.com 且 mime_type 为 audio_/video_，另有 128 MiB 与 30 秒上限；时长与播放器 duration 差超 0.5 秒判失败。
 download.py[IN6T]: F:从抖音分享文案提取链接并用 yt-dlp 下载最佳音频轨 | R:code:mcp-servers/douyin-mcp/douyin_mcp/engine/douyin.py, code:mcp-servers/douyin-mcp/douyin_mcp/server.py | A:normalize_media_url, download_audio, _opts, _YdlLogger | S:yt-dlp 日志必须走 logging 到 stderr，写 stdout 会污染 MCP stdio 协议；分享文案里的 \:// 转义要先还原；产物按 src.* 匹配且必须排除 .part 才算下载完成。
 
 ===/<repository>/mcp-servers/info-mcp/===
