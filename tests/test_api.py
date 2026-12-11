@@ -26,7 +26,29 @@ def test_shutdown_releases_local_index(settings):
 def test_default_routes_seeded(authenticated):
     routes = authenticated.get("/api/routes").json()
     task_types = {route["task_type"] for route in routes}
-    assert {"embedding", "create", "strategize"} <= task_types
+    assert {"embedding", "create"} <= task_types
+    assert not {"strategize", "maintain"} & task_types
+
+
+def test_retired_features_are_removed(settings):
+    """升级前登记的参谋、维护接口，启动后从管理页消失。"""
+    from fastapi.testclient import TestClient
+
+    from twin.main import create_app
+    from twin.models import GatewayFeature, ModelRoute
+
+    app = create_app(settings)
+    with app.state.sessions() as session:
+        session.add(ModelRoute(task_type="strategize", primary_model="cloud-chat"))
+        session.add(ModelRoute(task_type="maintain", primary_model="cloud-chat"))
+        session.add(GatewayFeature(slug="strategize", label="参谋", kind="chat"))
+        session.commit()
+
+    settings.tools_token = "test-tools-token"
+    with TestClient(app, headers={"Authorization": "Bearer test-tools-token"}) as client:
+        slugs = {item["slug"] for item in client.get("/api/features").json()}
+    assert not {"strategize", "maintain"} & slugs
+    assert {"embedding", "create"} <= slugs
 
 
 def test_task_lifecycle(authenticated):

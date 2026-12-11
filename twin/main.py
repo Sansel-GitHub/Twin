@@ -6,7 +6,6 @@ from typing import Optional
 
 import httpx
 from fastapi import FastAPI
-from sqlalchemy import select
 
 from twin import __version__, db
 from twin.api import admin as admin_api
@@ -34,7 +33,7 @@ from twin.content import ContentService
 from twin.creation import CreationService
 from twin.drafts import DraftService
 from twin.events import EventBus
-from twin.features import DEFAULT_FEATURES
+from twin.features import seed_default_routes
 from twin.feishu.client import FeishuClient
 from twin.feishu.publish import FeishuNotifier, build_publisher
 from twin.feishu.register import FeishuRegistration
@@ -44,7 +43,6 @@ from twin.ingest import ContentIngestService
 from twin.knowledge import KnowledgeStore
 from twin.mcp_client import McpServerService
 from twin.model_gateway import ModelGateway
-from twin.models import ModelRoute
 from twin.publish import AutoPublisher, PublishService
 from twin.skills.runner import SkillRunner
 from twin.skills.service import SkillService
@@ -61,18 +59,9 @@ def _model_pool(settings: Settings):
 
 
 def _seed_routes(settings: Settings) -> None:
-    pool = _model_pool(settings)
     session = db.new_session()
     try:
-        for task_type, (_, _, key) in DEFAULT_FEATURES.items():
-            exists = session.execute(
-                select(ModelRoute).where(ModelRoute.task_type == task_type)
-            ).scalar_one_or_none()
-            if exists is None:
-                session.add(
-                    ModelRoute(task_type=task_type, primary_model=pool[key])
-                )
-        session.commit()
+        seed_default_routes(session, _model_pool(settings))
     finally:
         session.close()
 
