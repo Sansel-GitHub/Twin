@@ -1,5 +1,6 @@
 import json
 import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -159,6 +160,7 @@ def test_mcp_text_is_discovered_and_analyzed(content_app):
                  lambda rows: rows[0]["analysis"]["status"] == "succeeded")
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="在 Finder 里打开文件夹只在 macOS 有意义")
 def test_reveal_opens_the_artifact_folder(content_app, monkeypatch):
     calls = []
     monkeypatch.setattr("twin.content.subprocess.run", lambda args, **kwargs: calls.append(args))
