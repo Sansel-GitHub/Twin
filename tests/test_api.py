@@ -25,9 +25,10 @@ def test_shutdown_releases_local_index(settings):
 
 def test_default_routes_seeded(authenticated):
     routes = authenticated.get("/api/routes").json()
-    task_types = {route["task_type"] for route in routes}
-    assert {"embedding", "create"} <= task_types
-    assert not {"strategize", "maintain"} & task_types
+    models = {route["task_type"]: route["primary_model"] for route in routes}
+    assert {"embedding", "create"} <= set(models)
+    assert not {"strategize", "maintain"} & set(models)
+    assert models["create"] == models["clean"], "默认统一走本地模型，云端要在管理页显式选"
 
 
 def test_retired_features_are_removed(settings):

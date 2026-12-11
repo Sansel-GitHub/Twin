@@ -9,7 +9,7 @@ DEFAULT_FEATURES = {
     "embedding": ("向量化", "embedding", "local_embed"),
     "clean": ("清洗", "chat", "local_chat"),
     "tag": ("打标", "chat", "local_chat"),
-    "create": ("创作", "chat", "cloud_chat"),
+    "create": ("创作", "chat", "local_chat"),
 }
 
 # 参谋、维护是 PRD 里砍掉的功能（PRD-v0.3 §11），曾作为默认接口登记在管理页。

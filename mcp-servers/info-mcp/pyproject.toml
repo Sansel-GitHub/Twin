@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "infomcp"
-version = "0.1.1"
+dynamic = ["version"]
 description = "本地信息处理 MCP：录音/视频/B站/YouTube/抖音 转文字 + 截图 OCR，全程离线"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -38,6 +38,9 @@ paraformer = [
 
 [project.scripts]
 infomcp = "infomcp.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "infomcp.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["infomcp*"]

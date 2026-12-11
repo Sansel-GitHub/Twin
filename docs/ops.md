@@ -42,6 +42,16 @@ launchctl print gui/$(id -u)/ai.twin.server | head -5
 飞书长连接不用单独托管：Twin 启动时会拉一个监督子进程，凭据变化自动重连。
 本地模型服务由 Ollama / LM Studio / Bionic 各自托管，Twin 不负责拉起。
 
+## 发布（给人看的一键脚本）
+
+仓库根目录的 `发布.command` 双击即可：提交本地改动 → 推 `github main`（pre-push 会先跑测试）
+→ 需要时把 infomcp 发到 PyPI。
+
+- **推 `main` 不会发 PyPI**，只有 `infomcp-v*` 的 tag 才触发 `.github/workflows/publish-infomcp.yml`。
+- 发新版 infomcp：改 `mcp-servers/info-mcp/infomcp/__init__.py` 的 `__version__`，双击脚本，
+  它发现版本比 PyPI 高就问一句，回车 `y` 打 tag 并推上去，CI 用 Trusted Publisher 发布。
+- 版本号只维护这一处：`pyproject.toml` 用 `dynamic = ["version"]` 从 `__version__` 读。
+
 ## 内存策略
 
 | 场景 | 峰值 | 释放时机 |
