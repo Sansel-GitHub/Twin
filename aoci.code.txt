@@ -14,7 +14,7 @@ install.sh[OV8M]: F:一键安装：uv 与 venv、ffmpeg、Ollama 与模型、.en
 pyproject.toml[FQ7T]: F:twin 的项目元数据与 ruff、mypy、pytest 配置；mcp-servers 下的独立项目不套用 | R:code:requirements-dev.txt | A:[tool.pytest.ini_options] | S:pytest 的 testpaths 只跑 tests/，pythonpath 必须是 .（全新克隆里 twin 没被安装成包）；ruff 只开错误与死代码规则，不往这里加排版规则。
 requirements-dev.txt[FQ6T]: F:开发依赖：运行时依赖加固定版本的 ruff、mypy 与 coverage | R:code:requirements.txt | A:ruff==0.17.6 | S:ruff 与 mypy 固定版本，升级必须单独跑全量测试
 requirements.txt[FV7T]: F:运行时依赖：Web、数据库、飞书、向量库、MCP、加密与二维码 | R:code:pyproject.toml | A:cryptography>=42,<53 | S:缺 mcp 时服务仍能启动；扫码接入依赖 lark-oapi 的 register_app（≥1.5.5）
-发布.command[OV6S]: F:双击发布：提交本地改动、推 github main、infomcp 版本高于 PyPI 时打 tag 触发发布 | R:code:.github/workflows/publish-infomcp.yml, code:mcp-servers/info-mcp/infomcp/__init__.py, code:.githooks/pre-push | A:发布.command | S:双击运行；推 main 不会发 PyPI，只有 infomcp-v* tag 才会；pre-push 会先跑全量测试（约 80 秒）；推送被拒时自动 fetch + rebase 重试一次；窗口 30 秒后自动关。
+发布.command[OV6S]: F:双击发布：提交本地改动、推 github main、同步 Gitee、infomcp 版本高于 PyPI 时打 tag 触发发布 | R:code:.github/workflows/publish-infomcp.yml, code:mcp-servers/info-mcp/infomcp/__init__.py, code:.githooks/pre-push | A:发布.command | S:双击运行；推 main 不发 PyPI，只有 infomcp-v* tag 才会；pre-push 先跑全量测试（约 80 秒），同步 Gitee 时跳过重复测试；推送被拒自动 rebase 重试一次；窗口 30 秒后自动关。
 
 ===/<repository>/.githooks/===
 pre-push[OQ7T]: F:推送前跑全量 pytest，auto: 开头的自动保存提交直接放行 | R:code:AGENTS.md | A:pytest -q | S:急事只能用 git push --no-verify 绕过，不要改这个钩子来让提交变绿
@@ -30,7 +30,7 @@ fresh-install.md[SZ7S]: F:新机器验收：安装、doctor、网页、转写、
 mcp.md[SI8S]: F:Twin 作为 MCP Server 与 Client 的双向契约、三个本地服务接入与首次启动预置 | R:code:twin/mcp_server.py, code:twin/mcp_client.py, code:mcp-servers/README.md | A:## Twin 作为 MCP Client / Host | S:外部 MCP 只接本机可信服务，stdio 子进程只拿基础环境与该服务自己的 env；install.sh 配好 TWIN_*_PYTHON/CWD 后首次启动登记 infomcp/douyin/xinfo，删掉不会复活。
 model-gateway.md[SC7T]: F:内置模型网关：模型登记、功能接口、Ollama 与 LM Studio/云模式的配置对照及迁移边界 | R:code:twin/model_gateway.py, code:twin/doctor.py | A:## 初次安装的默认值 | S:默认值三处必须一致（config.py 常量、.env.example、install.sh）；ttl 只对 1234/1235 生效；TWIN_MODEL_PROFILE=cloud 时聊天走云端但向量仍要本地，DeepSeek 没有 embeddings。
 modules.yaml[SG8S]: F:模块地图：每个顶层模块的职责、入口、配置项与依赖 | R:code:scripts/check_conventions.py | A:modules: | S:新增或重命名 twin/ 顶层模块必须同步登记；config_keys 只列真正读取的变量；service、doctor、commands 都是无 config 依赖的入口。
-ops.md[SO7T]: F:本机运维：twin.service 启停（含 restart）、launchd 自启、发布脚本、内存策略与常见故障排查 | R:code:twin/service.py, code:twin/feishu/__main__.py, code:twin/doctor.py, code:发布.command | A:## 服务管理 | S:nohup 从会话起的进程会被整组回收，统一走 twin.service（start_new_session）；改代码必须 restart，doctor 拿模块 mtime 对账；launchd 与手动进程不能同时管一个端口，KeepAlive 会静默重启，stop/restart 先 bootout；发布只认 infomcp-v* tag，推 main 不发 PyPI。
+ops.md[SO7T]: F:本机运维：twin.service 启停（含 restart）、launchd 自启、发布脚本、内存策略与常见故障排查 | R:code:twin/service.py, code:twin/feishu/__main__.py, code:twin/doctor.py, code:发布.command | A:## 服务管理 | S:nohup 从会话起的进程会被整组回收，统一走 twin.service；改代码必须 restart，doctor 拿模块 mtime 对账；launchd 与手动进程不能同时管一个端口，stop/restart 先 bootout；发布脚本推 github + Gitee，PyPI 只认 infomcp-v* tag。
 
 ===/<repository>/scripts/===
 check_conventions.py[XQ9S]: F:机械约束检查：注释、共享前端、分层依赖、模块地图与静默异常 | R:code:tests/test_conventions.py | A:check_repo | S:新增规则必须配正反样例测试，并在 check_repo 里真正接线，否则等于没有规则
@@ -156,7 +156,7 @@ bug_report.yml[SZ5T]: F:Bug 报告模板：现象、复现、doctor 输出、模
 ci.yml[OV8T]: F:GitHub Actions 主 CI：ubuntu 上装依赖、跑 pytest，失败时把用例写成 annotation | R:code:install.sh, code:docs/modules.yaml | A:pytest -q | S:账号拿不到托管 macOS runner（报 macos-14-arm64-us-default 不支持），所以用 ubuntu；Finder 相关用例在 Linux 上 skip；pythonpath=. 让裸 pytest 能 import twin；失败 annotation 供远程定位。
 infomcp-ci.yml[OV7T]: F:infomcp 的 CI：装包、CLI 冒烟、解压越界校验 | R:code:mcp-servers/README.md, code:.github/workflows/ci.yml | A:infomcp models --help | S:不下载模型；解压校验覆盖 ../ 与绝对路径；已去掉 paths 过滤（首次推送不会触发），可用 workflow_dispatch 手动跑。
 mcp-servers-ci.yml[OV6T]: F:xinfo 的离线测试与 douyin-mcp 的字节编译检查 | R:code:mcp-servers/README.md, code:.github/workflows/infomcp-ci.yml | A:pytest mcp-servers/xinfo/tests | S:xinfo 测试用 fixtures 不联网；douyin 只做 compileall，因为它需要 Chrome 与模型；没有 paths 过滤，push 与 PR 都跑。
-publish-infomcp.yml[OV8T]: F:tag infomcp-v* 或手动 Run workflow 触发：构建 info-mcp 并发布到 PyPI | R:code:.github/workflows/infomcp-ci.yml, code:mcp-servers/info-mcp/pyproject.toml, code:发布.command | A:workflow_dispatch, pypa/gh-action-pypi-publish | S:OIDC 为主：PyPI 须登记 Owner Sansel-GitHub / Repository Twin / Workflow publish-infomcp.yml / Environment pypi（与 workflow 一致），否则 invalid-publisher；配 PYPI_API_TOKEN secret 可兜底；之后 Run workflow 重跑，不必重打 tag。
+publish-infomcp.yml[OV8T]: F:tag infomcp-v* 或手动 Run workflow 触发：构建 info-mcp 并发布到 PyPI | R:code:.github/workflows/infomcp-ci.yml, code:mcp-servers/info-mcp/pyproject.toml, code:发布.command | A:workflow_dispatch, pypa/gh-action-pypi-publish | S:OIDC 发布：PyPI 端 Owner Sansel-GitHub / Repository Twin / Workflow publish-infomcp.yml / Environment pypi；permissions 要给 id-token 和 attestations，缺后者 Publish 失败（默认生成 PEP 740 证明）；PYPI_API_TOKEN 可兜底。
 
 ===/<repository>/mcp-servers/===
 README.md[SZ7T]: F:三个本地 MCP 的索引：能力、额外依赖、单独取用方式与许可 | R:code:README.md, code:LICENSE | A:## 只要 MCP，不要 Twin | S:目录名必须是 mcp-servers 不能叫 mcp，否则会与 Python 的 mcp SDK 争 top-level 名字（ruff 当成第一方包，import 也有歧义）；单独取用用 sparse-checkout。
