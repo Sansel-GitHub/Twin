@@ -153,7 +153,7 @@ Twin 的 MCP 服务是独立 stdio 进程，只调用 Twin 的本机 HTTP API：
 
 ## AI 对话
 
-网页版对话在 `/chat`，支持多会话、流式回复、Markdown、停止生成、重命名/删除和模型选择；也可以直接贴链接、上传图片/音频/视频，Twin 会通过 MCP 调 infomcp 转写/OCR 后再回答。
+网页版对话在 `/chat`，支持多会话、流式回复、Markdown、停止生成、重命名/删除和模型选择，`/帮助` 会列出网页端能做的事；也可以直接贴链接、上传图片/音频/视频，Twin 会通过 MCP 调 infomcp 转写/OCR 后再回答。
 
 它和飞书对话解耦：飞书继续走任务化的消息处理，网页使用独立的 `conversations` / `chat_messages` 表；但两边共享模型网关、MCP 配置和 `ContentIngestService`。网页里解析出的链接、图片、音视频会生成 `mcp.transcribe` 任务，和飞书内容一样进入内容管理与分析。详见 [Web AI 对话](docs/chat.md)。
 

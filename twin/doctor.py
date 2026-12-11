@@ -11,11 +11,13 @@ import json
 import logging
 import os
 import shutil
+import socket
 import sys
 import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable, List, Optional, TextIO
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -29,6 +31,7 @@ INFO = "info"
 WARN = "warn"
 FAIL = "fail"
 
+PROXY_ENV = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")
 SHARED_MODEL_TIMEOUT = 4.0
 HEALTH_TIMEOUT = 2.0
 
@@ -80,6 +83,28 @@ def check_data_dir(settings: Settings) -> Check:
         return Check("数据目录", FAIL, f"{settings.data_dir} 不可写（{exc.strerror or exc}）",
                      "检查目录权限，或在 .env 里把 TWIN_DATA_DIR 指到一个可写目录")
     return Check("数据目录", OK, str(settings.data_dir))
+
+
+def _tcp_ok(host: str, port: int, timeout: float = 1.0) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def check_proxy(connect: Optional[Callable[[str, int], bool]] = None) -> Check:
+    """环境里挂着连不上的代理时，Twin 自己的本地调用没事，但外链下载和飞书会莫名失败。"""
+    name, value = next(((name, os.environ[name]) for name in PROXY_ENV if os.environ.get(name)), ("", ""))
+    if not value:
+        return Check("代理", INFO, "未设置")
+    parsed = urlsplit(value)
+    host, port = parsed.hostname, parsed.port or 80
+    probe = connect or _tcp_ok
+    if host and probe(host, port):
+        return Check("代理", OK, f"{name} 指向 {host}:{port}")
+    return Check("代理", WARN, f"{name}={value} 连不上",
+                 "外链下载（B站/YouTube）与飞书会失败：unset HTTP_PROXY HTTPS_PROXY ALL_PROXY 后重启服务")
 
 
 def check_models(names: List[str], chat: str, embed: str) -> List[Check]:
@@ -150,7 +175,7 @@ def run_checks(settings: Settings, *, base_url: Optional[str] = None,
     chat = _local_upstream(registered.get(settings.local_chat_model), settings.local_chat_upstream_model)
     embed = _local_upstream(registered.get(settings.local_embed_model), settings.local_embed_upstream_model)
     probe = models or _list_models
-    checks = [check_python(), check_data_dir(settings)]
+    checks = [check_python(), check_data_dir(settings), check_proxy()]
     if settings.cloud_only:
         checks.append(Check("模型模式", INFO, "cloud：聊天与分析走云端",
                             "本地向量模型仍用于语料与简报；没有它就别导入语料"))

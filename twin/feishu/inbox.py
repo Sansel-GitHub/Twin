@@ -6,6 +6,7 @@ from uuid import NAMESPACE_URL, uuid5
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from twin.commands import HELP_COMMANDS, RESET_COMMANDS
 from twin.models import Task
 from twin.task_types import (
     CHAT_RESET_TASK,
@@ -24,8 +25,6 @@ MEDIA_SUFFIXES = {".m4a", ".mp3", ".wav", ".aac", ".flac", ".ogg", ".opus", ".am
 RESOURCE_KEY = re.compile(r"[a-zA-Z0-9_-]{1,180}")
 
 
-RESET_COMMANDS = {"/新对话", "/清空", "/重置", "/reset", "/new", "/clear", "新对话", "清空上下文"}
-HELP_COMMANDS = {"/帮助", "/help", "/?"}
 PUBLISH_COMMANDS = {"/文档", "/导出", "/doc"}
 # 打标指令：草稿灵感 / 我的创作。可以单独发（标最近一条），也可以跟在链接后面（转写完成后自动打标）。
 TAG_WORDS = {"草稿": "draft", "原创": "creation"}

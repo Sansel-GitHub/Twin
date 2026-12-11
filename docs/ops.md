@@ -67,6 +67,8 @@ tail -20 logs/twin.log             # Twin 日志
 - 飞书没反应：`logs/` 或 `~/Library/Logs/` 里的 twin-feishu 日志，`launchctl list | grep twin`；
   没有凭据时连接器会空转，打开 `/setup` 扫码。
 - 任务卡住：`GET /api/tasks`，或转写任务页 `http://127.0.0.1:2345/feishu/tasks` 看阶段与错误。
+- B站/YouTube 转写失败、飞书连不上：多半是环境里挂着连不上的代理。`python -m twin.doctor`
+  会报「代理 … 连不上」；`unset HTTP_PROXY HTTPS_PROXY ALL_PROXY` 后重启服务再试。
 - 内容没出现：先看 `http://127.0.0.1:2345/content` 与 `GET /api/content`；分析一直「等待」时检查 `skills/content.traffic/skill.json` 的 `enabled`，以及模型网关是否可用。
 - 管理后台导航消失：所有管理页统一为「管理首页 / AI 对话 / 内容管理 / Skills / MCP / API」；API 页在 `/api`，Swagger 在 `/docs`。
 - MCP 页显示「缺少 mcp 依赖」：在 Twin 的 venv 执行 `.venv/bin/python -m pip install 'mcp>=2.3,<3'`，刷新 `/mcp`。

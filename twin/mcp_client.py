@@ -32,7 +32,7 @@ NAME = re.compile(r"[a-z][a-z0-9_-]{0,39}")
 BASE_ENV_KEYS = {
     "PATH", "HOME", "LANG", "TMPDIR", "USER", "SHELL",
     "PYTHONIOENCODING", "PYTHONUNBUFFERED",
-    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "SSL_CERT_FILE",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "no_proxy", "ALL_PROXY", "SSL_CERT_FILE",
 }
 
 logger = logging.getLogger("twin.mcp_client")
@@ -231,6 +231,12 @@ class McpServerService:
         env.update({str(k): str(v) for k, v in (extra or {}).items()})
         env.setdefault("PYTHONIOENCODING", "utf-8")
         env.setdefault("PYTHONUNBUFFERED", "1")
+        # 本机 MCP 之间还走 HTTP 的（infomcp 的 serve）不该被用户代理挡住；外链下载仍按代理设置走。
+        bypass = [item for item in env.get("NO_PROXY", "").split(",") if item]
+        for host in ("127.0.0.1", "localhost", "::1"):
+            if host not in bypass:
+                bypass.append(host)
+        env["NO_PROXY"] = ",".join(bypass)
         return env
 
     def _config(self, server_id: str) -> dict:

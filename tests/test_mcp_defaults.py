@@ -58,3 +58,13 @@ def test_all_bundled_mcp_servers_are_registered(settings, monkeypatch, tmp_path)
     assert [server["name"] for server in servers] == ["infomcp", "douyin", "xinfo"]
     assert servers[1]["args"] == ["-m", "douyin_mcp.server"]
     assert servers[2]["args"] == ["-m", "xinfo.server"]
+
+
+def test_mcp_child_env_bypasses_proxy_for_loopback(settings, monkeypatch):
+    from twin.mcp_client import McpServerService
+
+    monkeypatch.setenv("NO_PROXY", "example.com")
+    env = McpServerService(None)._env({})
+    hosts = env["NO_PROXY"].split(",")
+    assert "example.com" in hosts
+    assert {"127.0.0.1", "localhost"} <= set(hosts)

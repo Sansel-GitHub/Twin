@@ -322,3 +322,54 @@ async def test_x_link_title_skips_anonymous_page_fetch():
     title = await ChatMediaService._link_title("https://x.com/yangleiocx3/status/1")
     assert title == "x.com"
     assert __import__("time").monotonic() - started < 1
+
+
+def test_web_help_command_answers_without_asking_the_model(chat_client):
+    app = chat_client.app
+    called = []
+
+    async def fake_stream(messages, model):
+        called.append(model)
+        yield "不该出现"
+
+    app.state.chat.stream = fake_stream
+    conversation = chat_client.post("/api/chat/conversations", json={}).json()
+    response = chat_client.post(f"/api/chat/conversations/{conversation['id']}/messages",
+                                json={"content": "/帮助"})
+    assert response.status_code == 200
+    assert "网页端能做的" in response.text
+    assert called == []
+    detail = chat_client.get(f"/api/chat/conversations/{conversation['id']}").json()
+    assert detail["messages"][-1]["role"] == "assistant"
+    assert detail["messages"][-1]["content"].startswith("网页端能做的")
+
+
+def test_web_unknown_command_points_at_help_instead_of_the_model(chat_client):
+    app = chat_client.app
+
+    async def fake_stream(messages, model):
+        raise AssertionError("命令不该发给模型")
+        yield ""
+
+    app.state.chat.stream = fake_stream
+    conversation = chat_client.post("/api/chat/conversations", json={}).json()
+    response = chat_client.post(f"/api/chat/conversations/{conversation['id']}/messages",
+                                json={"content": "/草稿"})
+    assert response.status_code == 200
+    assert "网页端没有这个命令" in response.text
+    assert "/帮助" in response.text
+
+
+def test_web_new_conversation_command_explains_the_button(chat_client):
+    app = chat_client.app
+
+    async def fake_stream(messages, model):
+        raise AssertionError("命令不该发给模型")
+        yield ""
+
+    app.state.chat.stream = fake_stream
+    conversation = chat_client.post("/api/chat/conversations", json={}).json()
+    response = chat_client.post(f"/api/chat/conversations/{conversation['id']}/messages",
+                                json={"content": "/新对话"})
+    assert response.status_code == 200
+    assert "新对话" in response.text

@@ -115,3 +115,14 @@ def test_cloud_profile_demands_a_cloud_key_and_skips_the_local_probe(settings):
     assert named(checks, "DeepSeek").status == doctor.FAIL
     assert not any(check.name == "本地模型服务" for check in checks)
     assert doctor.exit_code(checks) == 1
+
+
+def test_proxy_check_explains_a_dead_proxy(monkeypatch):
+    for name in doctor.PROXY_ENV:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
+    dead = doctor.check_proxy(connect=lambda host, port: False)
+    assert dead.status == doctor.WARN
+    assert "unset" in dead.hint
+    alive = doctor.check_proxy(connect=lambda host, port: True)
+    assert alive.status == doctor.OK

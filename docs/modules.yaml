@@ -168,6 +168,11 @@ modules:
     entry: twin/connectors
     config_keys: [FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID]
     depends: [db, models]
+  - id: commands
+    purpose: 跨通道命令词表：网页与飞书共用 /帮助、/新对话 的识别规则与网页端提示文案
+    entry: twin/commands.py
+    config_keys: []
+    depends: []
   - id: service
     purpose: 本机服务进程管理：独立会话启动、PID 文件、状态/停止与 launchd 安装
     entry: twin/service.py

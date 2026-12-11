@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from twin.api.auth import require_owner
 from twin.chat import ChatError, ChatNotFound
 from twin.chat_media import ChatMediaError
+from twin.commands import web_reply
 from twin.text import extract_url
 
 router = APIRouter(tags=["chat"], dependencies=[Depends(require_owner)])
@@ -159,6 +160,13 @@ async def send_message(conversation_id: str, request: Request, body: MessageInpu
             yield sse("attachment", attachment)
             if attachment.get("status") == "error":
                 yield sse("status", {"text": "链接识别失败，按普通消息继续"})
+        reply = web_reply(content) if not body.attachment_ids and not url else None
+        if reply is not None:
+            # 网页端没有收件箱动作，命令只做识别与提示；不能丢给模型，否则它会把 /帮助 当普通问题回答。
+            assistant = chat.append(conversation_id, "assistant", reply)
+            yield sse("delta", {"text": reply})
+            yield sse("done", {"message_id": assistant["id"], "content": reply, "model": model})
+            return
         parts = []
         try:
             messages = chat.history(conversation_id)
