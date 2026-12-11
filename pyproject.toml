@@ -6,6 +6,8 @@ requires-python = ">=3.10"
 [tool.pytest.ini_options]
 # mcp-servers/ 下是独立项目，各自有自己的测试；Twin 只跑 tests/。
 testpaths = ["tests"]
+# 让直接调 `pytest` 也能 import twin：CI 与全新克隆里项目没被安装成包。
+pythonpath = ["."]
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
