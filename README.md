@@ -69,7 +69,7 @@ Twin 只依赖 OpenAI 兼容的三件套：`/v1/models`、`/v1/chat/completions`
 - MCP 接入：`GET http://127.0.0.1:2345/mcp`
 - 内置 OpenAI 兼容模型接口：`GET http://127.0.0.1:2345/v1/models`
 - 健康检查：`GET http://127.0.0.1:2345/healthz`
-- 服务管理：`.venv/bin/python -m twin.service start|status|stop|install`
+- 服务管理：`.venv/bin/python -m twin.service start|restart|status|stop|install`
 - 任务列表：`GET http://127.0.0.1:2345/api/tasks`
 - 模型路由：`GET http://127.0.0.1:2345/api/routes`
 - 事件流（SSE）：`GET http://127.0.0.1:2345/api/events`

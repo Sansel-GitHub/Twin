@@ -12,6 +12,7 @@ import logging
 import os
 import shutil
 import socket
+import sqlite3
 import sys
 import tempfile
 from dataclasses import asdict, dataclass
@@ -21,7 +22,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from twin.config import Settings
+from twin.config import ROOT, Settings
 from twin.gateway_catalog import GatewayCatalog, Model, Provider
 
 logger = logging.getLogger("twin.doctor")
@@ -59,12 +60,33 @@ def _list_models(base_url: str, api_key: str) -> List[str]:
         raise ProbeError(str(exc) or exc.__class__.__name__) from exc
 
 
-def _twin_health(url: str) -> bool:
+def _twin_status(url: str) -> Optional[dict]:
     try:
         response = httpx.get(f"{url.rstrip('/')}/healthz", timeout=HEALTH_TIMEOUT)
-        return response.status_code == 200
-    except httpx.HTTPError:
-        return False
+        payload = response.json()
+    except (httpx.HTTPError, ValueError):
+        return None
+    return payload if response.status_code == 200 and isinstance(payload, dict) else None
+
+
+def stale_modules(payload: dict, root: Path = ROOT) -> List[str]:
+    """对比服务上报的模块 mtime 与磁盘：只有真正被加载过的文件才算“旧代码”。"""
+    modules = payload.get("modules")
+    if not isinstance(modules, dict):
+        return []
+    stale = []
+    for relative, mtime in modules.items():
+        try:
+            current = (root / relative).stat().st_mtime
+        except (OSError, TypeError):
+            continue
+        try:
+            recorded = float(mtime)
+        except (TypeError, ValueError):
+            continue
+        if current > recorded + 1e-6:
+            stale.append(relative)
+    return stale
 
 
 def check_python() -> Check:
@@ -129,8 +151,25 @@ def check_ffmpeg(which: Callable[[str], Optional[str]]) -> Check:
     return Check("ffmpeg", OK, found)
 
 
-def check_infomcp(python_path: str, cwd: str) -> Check:
+def _registered_servers(settings: Settings) -> set:
+    """直接只读查库：install.sh 写的环境变量只是登记方式之一，老配置都在 /mcp 页存着。"""
+    database = settings.data_dir / "twin.db"
+    try:
+        connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=1)
+    except sqlite3.Error:
+        return set()
+    try:
+        return {row[0] for row in connection.execute("select name from mcp_servers")}
+    except sqlite3.Error:
+        return set()
+    finally:
+        connection.close()
+
+
+def check_infomcp(python_path: str, cwd: str, registered: bool = False) -> Check:
     if not python_path and not cwd:
+        if registered:
+            return Check("infomcp", OK, "已在 /mcp 页登记")
         return Check("infomcp", INFO, "未配置（转写/OCR 需要它）",
                      "运行 ./install.sh，或在 /mcp 页手动接入；只做文字分析可以先不管")
     missing = [value for value in (python_path, cwd) if value and not Path(value).exists()]
@@ -139,12 +178,18 @@ def check_infomcp(python_path: str, cwd: str) -> Check:
     return Check("infomcp", OK, cwd or python_path)
 
 
-def check_twin(health: Optional[Callable[[str], bool]]) -> Check:
+def check_twin(status: Optional[Callable[[str], Optional[dict]]] = None) -> Check:
     url = os.environ.get("TWIN_MCP_BASE_URL", "http://127.0.0.1:2345")
-    probe = health or _twin_health
-    if probe(url):
-        return Check("Twin 服务", OK, f"{url} 已在运行")
-    return Check("Twin 服务", INFO, "尚未启动", "python -m uvicorn twin.main:app --host 127.0.0.1 --port 2345")
+    payload = (status or _twin_status)(url)
+    if payload is None:
+        return Check("Twin 服务", INFO, "尚未启动", "python -m twin.service start")
+    stale = stale_modules(payload)
+    if stale:
+        # 代码改了但进程没重启时，用户会以为「修了还是不行」；这里直接点出来。
+        shown = "、".join(stale[:3]) + ("…" if len(stale) > 3 else "")
+        return Check("Twin 服务", WARN, f"{url} 运行的是旧代码（{len(stale)} 个文件改过：{shown}）",
+                     "重启后新代码才生效：python -m twin.service restart")
+    return Check("Twin 服务", OK, f"{url} 已在运行")
 
 
 def check_cloud(provider: Optional[Provider], required: bool = False) -> Check:
@@ -161,7 +206,7 @@ def _local_upstream(registered: Optional[Model], fallback: str) -> str:
 
 def run_checks(settings: Settings, *, base_url: Optional[str] = None,
                models: Optional[Callable[[str, str], List[str]]] = None,
-               health: Optional[Callable[[str], bool]] = None,
+               status: Optional[Callable[[str], Optional[dict]]] = None,
                which: Callable[[str], Optional[str]] = shutil.which) -> List[Check]:
     # 服务地址、密钥和上游模型名都可能在管理页改过并存进 gateway-registry.json；以那里为准，否则自检会给出过期结论。
     try:
@@ -176,14 +221,17 @@ def run_checks(settings: Settings, *, base_url: Optional[str] = None,
     embed = _local_upstream(registered.get(settings.local_embed_model), settings.local_embed_upstream_model)
     probe = models or _list_models
     checks = [check_python(), check_data_dir(settings), check_proxy()]
+    infomcp_python = os.environ.get("TWIN_INFOMCP_PYTHON", "")
+    infomcp_cwd = os.environ.get("TWIN_INFOMCP_CWD", "")
+    infomcp_registered = "infomcp" in _registered_servers(settings)
     if settings.cloud_only:
         checks.append(Check("模型模式", INFO, "cloud：聊天与分析走云端",
                             "本地向量模型仍用于语料与简报；没有它就别导入语料"))
         checks.append(check_cloud(providers.get("deepseek"), required=True))
         checks.append(Check("向量模型", INFO, settings.local_embed_upstream_model, "云-only 下语料/简报需要它能访问"))
         checks.append(check_ffmpeg(which))
-        checks.append(check_infomcp(os.environ.get("TWIN_INFOMCP_PYTHON", ""), os.environ.get("TWIN_INFOMCP_CWD", "")))
-        checks.append(check_twin(health))
+        checks.append(check_infomcp(infomcp_python, infomcp_cwd, infomcp_registered))
+        checks.append(check_twin(status))
         return checks
     try:
         names = probe(url, api_key)
@@ -194,8 +242,8 @@ def run_checks(settings: Settings, *, base_url: Optional[str] = None,
         checks.append(Check("本地模型服务", OK, f"{url}（{len(names)} 个模型）"))
         checks.extend(check_models(names, chat, embed))
     checks.append(check_ffmpeg(which))
-    checks.append(check_infomcp(os.environ.get("TWIN_INFOMCP_PYTHON", ""), os.environ.get("TWIN_INFOMCP_CWD", "")))
-    checks.append(check_twin(health))
+    checks.append(check_infomcp(infomcp_python, infomcp_cwd, infomcp_registered))
+    checks.append(check_twin(status))
     checks.append(check_cloud(providers.get("deepseek")))
     return checks
 

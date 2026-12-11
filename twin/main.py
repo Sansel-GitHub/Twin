@@ -87,6 +87,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        health.capture_modules()
         _seed_routes(settings)
         seeded = app.state.mcp_servers.ensure_defaults()
         if seeded:

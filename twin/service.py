@@ -109,6 +109,11 @@ def stop(port: int = 2345) -> int:
     return 0
 
 
+def restart(port: int = 2345) -> int:
+    stop(port)
+    return start(port)
+
+
 def status(port: int = 2345) -> int:
     pid = read_pid()
     running = health_ok(port)
@@ -181,13 +186,15 @@ def uninstall_launchd() -> int:
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m twin.service", description="Twin 本机服务管理")
-    parser.add_argument("command", choices=("start", "stop", "status", "install", "uninstall"))
+    parser.add_argument("command", choices=("start", "stop", "restart", "status", "install", "uninstall"))
     parser.add_argument("--port", type=int, default=2345)
     args = parser.parse_args(argv)
     if args.command == "start":
         return start(args.port)
     if args.command == "stop":
         return stop(args.port)
+    if args.command == "restart":
+        return restart(args.port)
     if args.command == "status":
         return status(args.port)
     if args.command == "install":

@@ -9,6 +9,7 @@
 ```bash
 .venv/bin/python -m twin.service start      # 启动（已在跑就直接返回）
 .venv/bin/python -m twin.service status     # 健康检查 + PID
+.venv/bin/python -m twin.service restart    # 改完代码必须重启才生效
 .venv/bin/python -m twin.service stop       # 先 SIGTERM，5 秒不退再 SIGKILL
 tail -f logs/twin.log                       # 日志
 ```

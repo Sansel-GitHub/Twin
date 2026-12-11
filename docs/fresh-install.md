@@ -43,6 +43,9 @@ cd Twin
 预期全部 `[ok]`，最多一两个 `[info]`（未配置飞书 / DeepSeek 属于正常）。出现 `[fail]`
 时按后面的提示处理，再重跑安装脚本或手动修复。
 
+如果 Twin 服务那一项报「运行的是旧代码」，说明代码更新过但进程没重启：
+`.venv/bin/python -m twin.service restart`。
+
 ## 3. 网页验收
 
 打开 <http://127.0.0.1:2345>：

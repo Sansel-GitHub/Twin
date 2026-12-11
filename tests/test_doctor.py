@@ -20,7 +20,7 @@ def test_all_green_when_service_has_both_models(settings):
     checks = doctor.run_checks(
         settings,
         models=lambda url, key: [DEFAULT_LOCAL_CHAT_MODEL, DEFAULT_LOCAL_EMBED_MODEL],
-        health=lambda url: True,
+        status=lambda url: {},
         which=lambda name: "/usr/bin/" + name,
     )
     assert named(checks, "本地模型服务").status == doctor.OK
@@ -34,7 +34,7 @@ def test_missing_chat_model_fails_with_pull_hint(settings):
     checks = doctor.run_checks(
         settings,
         models=lambda url, key: [DEFAULT_LOCAL_EMBED_MODEL],
-        health=lambda url: False,
+        status=lambda url: None,
         which=lambda name: None,
     )
     chat = named(checks, "聊天模型")
@@ -48,7 +48,7 @@ def test_unreachable_model_service_explains_how_to_start_it(settings):
     def offline(url, key):
         raise doctor.ProbeError("连接被拒绝")
 
-    checks = doctor.run_checks(settings, models=offline, health=lambda url: False,
+    checks = doctor.run_checks(settings, models=offline, status=lambda url: None,
                                which=lambda name: "/usr/bin/ffmpeg")
     service = named(checks, "本地模型服务")
     assert service.status == doctor.FAIL
@@ -61,7 +61,7 @@ def test_render_summarises_without_shouting_when_green(settings):
     checks = doctor.run_checks(
         settings,
         models=lambda url, key: [DEFAULT_LOCAL_CHAT_MODEL, DEFAULT_LOCAL_EMBED_MODEL],
-        health=lambda url: True,
+        status=lambda url: {},
         which=lambda name: "/usr/bin/ffmpeg",
     )
     buffer = StringIO()
@@ -111,7 +111,7 @@ def test_cloud_key_saved_in_admin_ui_counts_as_configured(settings):
 def test_cloud_profile_demands_a_cloud_key_and_skips_the_local_probe(settings):
     settings.model_profile = "cloud"
     settings.deepseek_api_key = ""
-    checks = doctor.run_checks(settings, health=lambda url: False, which=lambda name: None)
+    checks = doctor.run_checks(settings, status=lambda url: None, which=lambda name: None)
     assert named(checks, "DeepSeek").status == doctor.FAIL
     assert not any(check.name == "本地模型服务" for check in checks)
     assert doctor.exit_code(checks) == 1
@@ -126,3 +126,36 @@ def test_proxy_check_explains_a_dead_proxy(monkeypatch):
     assert "unset" in dead.hint
     alive = doctor.check_proxy(connect=lambda host, port: True)
     assert alive.status == doctor.OK
+
+
+def test_running_service_with_stale_code_is_flagged(settings):
+    checks = doctor.run_checks(settings, models=lambda url, key: ["x"], status=lambda url: {
+        "modules": {"twin/doctor.py": 1.0}}, which=lambda name: None)
+    check = named(checks, "Twin 服务")
+    assert check.status == doctor.WARN
+    assert "旧代码" in check.detail
+    assert "twin.service restart" in check.hint
+
+
+def test_fresh_service_is_not_flagged(settings):
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    checks = doctor.run_checks(settings, models=lambda url, key: ["x"], status=lambda url: {
+        "started_at": now, "modules": {}}, which=lambda name: None)
+    assert named(checks, "Twin 服务").status == doctor.OK
+
+
+def test_infomcp_registered_in_db_counts_as_configured(settings):
+    """install.sh 写环境变量只是其中一种登记方式，/mcp 页配置的老机器不能被报成未配置。"""
+    import sqlite3
+
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(settings.data_dir / "twin.db") as connection:
+        connection.execute("create table mcp_servers (name text primary key)")
+        connection.execute("insert into mcp_servers (name) values ('infomcp')")
+    checks = doctor.run_checks(settings, models=lambda url, key: ["x"], status=lambda url: {},
+                               which=lambda name: None)
+    check = named(checks, "infomcp")
+    assert check.status == doctor.OK
+    assert "已在 /mcp 页登记" in check.detail
