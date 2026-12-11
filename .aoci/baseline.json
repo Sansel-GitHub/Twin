@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-06T04:40:25Z",
-  "updated_at": "2026-12-11T04:07:51Z",
+  "updated_at": "2026-12-11T04:23:55Z",
   "files": {
     ".env.example": {
       "role": "index",
@@ -89,15 +89,15 @@
     },
     "README.md": {
       "role": "index",
-      "sha256": "a8eae70c8b47e595ca8695acadd501fcafa986aff85d7b889bb57c286e10aa0d",
-      "size": 16405,
-      "normalized_sha256": "a8eae70c8b47e595ca8695acadd501fcafa986aff85d7b889bb57c286e10aa0d"
+      "sha256": "aa6cee1b75d7fa1467c39644f2b02181a9b479d712772bb6c26db49d46c52cbb",
+      "size": 16521,
+      "normalized_sha256": "aa6cee1b75d7fa1467c39644f2b02181a9b479d712772bb6c26db49d46c52cbb"
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "1254d6d44750980774ecfac97d893dbb8b765c1a7129b1b1204b452c472b8760",
-      "size": 64884,
-      "normalized_sha256": "1254d6d44750980774ecfac97d893dbb8b765c1a7129b1b1204b452c472b8760"
+      "sha256": "c7763e91906cb290d9e346cb0013b3fb58fc881d3d5cc34b923110653547a582",
+      "size": 65344,
+      "normalized_sha256": "c7763e91906cb290d9e346cb0013b3fb58fc881d3d5cc34b923110653547a582"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -146,6 +146,12 @@
       "sha256": "0c8cda2f9d0d1fbc35ecae253be7e762506c7cd6af51a3860067eb4009db65c3",
       "size": 3718,
       "normalized_sha256": "0c8cda2f9d0d1fbc35ecae253be7e762506c7cd6af51a3860067eb4009db65c3"
+    },
+    "docs/fresh-install.md": {
+      "role": "index",
+      "sha256": "48065db1444f2b887a873669045e68df3639e9bd851e838f6c5856f4de187c96",
+      "size": 4322,
+      "normalized_sha256": "48065db1444f2b887a873669045e68df3639e9bd851e838f6c5856f4de187c96"
     },
     "docs/mcp.md": {
       "role": "index",

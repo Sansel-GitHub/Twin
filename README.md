@@ -279,6 +279,8 @@ Paraformer、ffmpeg 等）不随仓库分发，各自许可与归属见 [NOTICE.
 
 ## 测试
 
+换一台新机器、或想逐项验收安装结果时，按 [新机器验收](docs/fresh-install.md) 走一遍。
+
 ```bash
 pip install -r requirements-dev.txt   # 含 ruff、mypy 与测试依赖
 pytest -q
