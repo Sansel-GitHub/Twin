@@ -50,6 +50,9 @@ launchctl print gui/$(id -u)/ai.twin.server | head -5
 - **推 `main` 不会发 PyPI**，只有 `infomcp-v*` 的 tag 才触发 `.github/workflows/publish-infomcp.yml`。
 - 发新版 infomcp：改 `mcp-servers/info-mcp/infomcp/__init__.py` 的 `__version__`，双击脚本，
   它发现版本比 PyPI 高就问一句，回车 `y` 打 tag 并推上去，CI 用 Trusted Publisher 发布。
+- 发布失败（`invalid-publisher`）多半是 PyPI 一侧没配好：Trusted Publisher 的 Environment 必须写成
+  `pypi`，跟 workflow 里的 `environment: pypi` 对齐；也可以在仓库 Secrets 里加 `PYPI_API_TOKEN` 兜底。
+  配好后在 Actions 里对 `Publish infomcp` 点 Run workflow 重跑，不必重新打 tag。
 - 版本号只维护这一处：`pyproject.toml` 用 `dynamic = ["version"]` 从 `__version__` 读。
 
 ## 内存策略

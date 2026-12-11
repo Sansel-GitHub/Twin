@@ -1,14 +1,18 @@
 name: Publish infomcp
 
-# 打 tag 触发：git tag infomcp-v0.1.2 && git push github infomcp-v0.1.2
-# 首次使用前，在 PyPI 项目设置里添加 Trusted Publisher：
-#   Owner: Sansel-GitHub  Repository: Twin
-#   Workflow: publish-infomcp.yml  Environment: pypi
-# 这样 CI 不需要长期 API token。
+# 两种触发：推 infomcp-v* 的 tag（仓库根的「发布.command」会自动打），或在 Actions 页手动 Run workflow。
+#
+# 认证二选一，优先 Trusted Publisher（不需要长期密钥）：
+#   1. PyPI 项目 → Settings → Publishing → 添加 publisher：
+#      Owner: Sansel-GitHub  Repository: Twin
+#      Workflow: publish-infomcp.yml  Environment: pypi（必须和下面 environment 一致）
+#   2. 或者在本仓库 Secrets 里加 PYPI_API_TOKEN，下面的 publish 步骤会自动改用它。
+# 两者都没配好时，Publish 步骤会以 invalid-publisher 失败；配好后用 Run workflow 重跑即可，不用重新打 tag。
 
 on:
   push:
     tags: ["infomcp-v*"]
+  workflow_dispatch:
 
 jobs:
   publish:
@@ -31,3 +35,5 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/
+          # 留空就走 Trusted Publisher 的 OIDC；配了 secret 就用密钥。
+          password: ${{ secrets.PYPI_API_TOKEN }}

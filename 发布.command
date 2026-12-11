@@ -17,8 +17,8 @@ step() { printf '\n==> %s\n' "$*"; }
 warn() { printf '[!] %s\n' "$*" >&2; }
 
 finish() {
-  printf '\n完成。按任意键关闭这个窗口…'
-  read -r -n 1 -s || true
+  printf '\n完成。按任意键关闭这个窗口（30 秒后自动关）…'
+  read -r -t 30 -n 1 -s || true
   printf '\n'
   exit "${1:-0}"
 }
