@@ -119,15 +119,23 @@ def terminate(pid: int) -> bool:
     return True
 
 
+def remember_port(port: int) -> None:
+    PORT_FILE.parent.mkdir(parents=True, exist_ok=True)
+    PORT_FILE.write_text(str(port), encoding="utf-8")
+
+
 def start(port: int = DEFAULT_PORT) -> int:
     if launchd_loaded():
         if health_ok(port):
+            remember_port(port)
             print(f"Twin 由 launchd（{LABEL}）托管，已经在 http://127.0.0.1:{port} 运行")
             return 0
         print(f"launchd 里有 {LABEL}，它会自己把 Twin 拉起来；要改成手动管理先跑 "
               "python -m twin.service uninstall", file=sys.stderr)
         return 1
     if health_ok(port):
+        # 认下来的实例也要记端口：否则下一次 restart 会回到默认 2345 去踩别人。
+        remember_port(port)
         print(f"Twin 已经在 http://127.0.0.1:{port} 运行")
         return 0
     occupied = port_pids(port)
@@ -143,7 +151,7 @@ def start(port: int = DEFAULT_PORT) -> int:
             cwd=str(ROOT), stdout=log, stderr=log, start_new_session=True,
         )
     PID_FILE.write_text(str(process.pid), encoding="utf-8")
-    PORT_FILE.write_text(str(port), encoding="utf-8")
+    remember_port(port)
     if not wait_healthy(port):
         print(f"Twin 没起来（pid {process.pid}，端口 {port}）。日志末尾：\n{tail()}", file=sys.stderr)
         return 1

@@ -71,3 +71,12 @@ def test_port_is_remembered_per_checkout(tmp_path, monkeypatch):
     assert service.read_port() == 2350
     (tmp_path / "twin.port").write_text("garbage", encoding="utf-8")
     assert service.read_port() == 2345
+
+
+def test_start_records_the_port_even_when_it_is_already_running(tmp_path, monkeypatch):
+    """否则 restart 会回到默认 2345，把同一台机器上的另一个实例顶掉。"""
+    monkeypatch.setattr(service, "PORT_FILE", tmp_path / "twin.port")
+    monkeypatch.setattr(service, "launchd_loaded", lambda: False)
+    monkeypatch.setattr(service, "health_ok", lambda port, timeout=1.0: True)
+    assert service.start(2350) == 0
+    assert (tmp_path / "twin.port").read_text(encoding="utf-8") == "2350"
