@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-06T04:40:25Z",
-  "updated_at": "2026-12-11T08:46:17Z",
+  "updated_at": "2026-12-11T09:25:11Z",
   "files": {
     ".env.example": {
       "role": "index",
@@ -47,9 +47,9 @@
     },
     ".github/workflows/publish-infomcp.yml": {
       "role": "index",
-      "sha256": "52863272a9eb4b18bcf1fd1d9f8f41112bea7dca3007fd14075aeb390515e2ea",
-      "size": 916,
-      "normalized_sha256": "52863272a9eb4b18bcf1fd1d9f8f41112bea7dca3007fd14075aeb390515e2ea"
+      "sha256": "e20df5c759386f53decfe1af4fab0d6382c8295e55bfd8e296eb1ad2431d7040",
+      "size": 1451,
+      "normalized_sha256": "e20df5c759386f53decfe1af4fab0d6382c8295e55bfd8e296eb1ad2431d7040"
     },
     ".gitignore": {
       "role": "index",
@@ -95,9 +95,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "055a8fa9da3e2f2d8840c429c7f2bc338561c76e588f41c499bad8b19fb7bef2",
-      "size": 67868,
-      "normalized_sha256": "055a8fa9da3e2f2d8840c429c7f2bc338561c76e588f41c499bad8b19fb7bef2"
+      "sha256": "4b270d2b90ce0dd573d867f4889009e46adb4e030e7c6fb5e1f609e03442f0ae",
+      "size": 68669,
+      "normalized_sha256": "4b270d2b90ce0dd573d867f4889009e46adb4e030e7c6fb5e1f609e03442f0ae"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -173,9 +173,9 @@
     },
     "docs/ops.md": {
       "role": "index",
-      "sha256": "28f5d35df5f5d5e471bdefa74069b4bbb7ae501a48285d0536f4b882ebe56865",
-      "size": 5239,
-      "normalized_sha256": "28f5d35df5f5d5e471bdefa74069b4bbb7ae501a48285d0536f4b882ebe56865"
+      "sha256": "5b3c7114d9794583580496787d26d18a3ec409f51d9cee6a053499ef09f89f51",
+      "size": 6216,
+      "normalized_sha256": "5b3c7114d9794583580496787d26d18a3ec409f51d9cee6a053499ef09f89f51"
     },
     "docs/tool-development.md": {
       "role": "index",
@@ -335,9 +335,9 @@
     },
     "mcp-servers/info-mcp/infomcp/__init__.py": {
       "role": "index",
-      "sha256": "c8e33950c740e7a37ee70069b98d0795bda4aa94fb608492db91201311b08add",
+      "sha256": "27c8f86e47ca90a0f994391f8a39671ab33c416bcea2e158258a0045ebe49cd3",
       "size": 132,
-      "normalized_sha256": "c8e33950c740e7a37ee70069b98d0795bda4aa94fb608492db91201311b08add"
+      "normalized_sha256": "27c8f86e47ca90a0f994391f8a39671ab33c416bcea2e158258a0045ebe49cd3"
     },
     "mcp-servers/info-mcp/infomcp/cli.py": {
       "role": "index",
@@ -431,9 +431,9 @@
     },
     "mcp-servers/info-mcp/pyproject.toml": {
       "role": "index",
-      "sha256": "61d27950faec48618c8ce8d3aa1637b090cbbab904311b716dbe4b75bb3f8265",
-      "size": 1167,
-      "normalized_sha256": "61d27950faec48618c8ce8d3aa1637b090cbbab904311b716dbe4b75bb3f8265"
+      "sha256": "4ff8e9b296d6863f34be95215202c35d4372e34eeea22b1c0872013bde296323",
+      "size": 1241,
+      "normalized_sha256": "4ff8e9b296d6863f34be95215202c35d4372e34eeea22b1c0872013bde296323"
     },
     "mcp-servers/info-mcp/requirements.txt": {
       "role": "index",
@@ -617,9 +617,9 @@
     },
     "tests/test_api.py": {
       "role": "observe",
-      "sha256": "fc1cd7300c45b4daf0c1b4c81a1930b0424475bcf192c778bfa003311ccc643c",
-      "size": 6120,
-      "normalized_sha256": "fc1cd7300c45b4daf0c1b4c81a1930b0424475bcf192c778bfa003311ccc643c"
+      "sha256": "6529f4a0c5c009802ae630b30d2161938022b97f0831377a79d54c22b45dc761",
+      "size": 6253,
+      "normalized_sha256": "6529f4a0c5c009802ae630b30d2161938022b97f0831377a79d54c22b45dc761"
     },
     "tests/test_brief.py": {
       "role": "observe",
@@ -1042,9 +1042,9 @@
     },
     "twin/features.py": {
       "role": "index",
-      "sha256": "47c17b1ec8652fd472e2800073437ee082b57e9a8ebab632b36e2f2c9949dbb4",
+      "sha256": "59a4cd6c39d5c9a57775d4e7dbc081c82b1361035cca04b7a3acdbc9479fd178",
       "size": 3155,
-      "normalized_sha256": "47c17b1ec8652fd472e2800073437ee082b57e9a8ebab632b36e2f2c9949dbb4"
+      "normalized_sha256": "59a4cd6c39d5c9a57775d4e7dbc081c82b1361035cca04b7a3acdbc9479fd178"
     },
     "twin/feishu/__init__.py": {
       "role": "index",
@@ -1303,6 +1303,12 @@
       "sha256": "17c10956605ea372987e4fd46ed148e390423d3a3ea31ab1a184e0f60d2270c4",
       "size": 5122,
       "normalized_sha256": "17c10956605ea372987e4fd46ed148e390423d3a3ea31ab1a184e0f60d2270c4"
+    },
+    "发布.command": {
+      "role": "index",
+      "sha256": "b4e61a1ef1cbc60a5c23c69c777f4748abd3c7d3fbf5566ef1ab4664d720ab94",
+      "size": 4492,
+      "normalized_sha256": "b4e61a1ef1cbc60a5c23c69c777f4748abd3c7d3fbf5566ef1ab4664d720ab94"
     }
   },
   "managed_scope": {
