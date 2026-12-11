@@ -163,9 +163,12 @@ def test_fresh_service_is_not_flagged(settings):
     assert named(checks, "Twin 服务").status == doctor.OK
 
 
-def test_infomcp_registered_in_db_counts_as_configured(settings):
+def test_infomcp_registered_in_db_counts_as_configured(settings, monkeypatch):
     """install.sh 写环境变量只是其中一种登记方式，/mcp 页配置的老机器不能被报成未配置。"""
     import sqlite3
+
+    monkeypatch.delenv("TWIN_INFOMCP_PYTHON", raising=False)
+    monkeypatch.delenv("TWIN_INFOMCP_CWD", raising=False)
 
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(settings.data_dir / "twin.db") as connection:
@@ -176,3 +179,20 @@ def test_infomcp_registered_in_db_counts_as_configured(settings):
     check = named(checks, "infomcp")
     assert check.status == doctor.OK
     assert "已在 /mcp 页登记" in check.detail
+
+
+def test_mcp_server_pointing_at_a_deleted_path_is_flagged(settings):
+    """目录被删掉后每次转写都报 No such file or directory，自检要当场说出来。"""
+    import sqlite3
+
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(settings.data_dir / "twin.db") as connection:
+        connection.execute(
+            "create table mcp_servers (name text, transport text, command text, cwd text)")
+        connection.execute("insert into mcp_servers values ('douyin', 'stdio', '/nope/python', '/nope')")
+        connection.execute("insert into mcp_servers values ('http-one', 'http', '', '')")
+    check = doctor.check_mcp_paths(settings)
+    assert check is not None
+    assert check.status == doctor.WARN
+    assert "douyin" in check.detail
+    assert "http-one" not in check.detail

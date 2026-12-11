@@ -100,6 +100,35 @@ class McpServerService:
         self._mark_seeded()
         return [values["name"] for values in servers]
 
+    def refresh_defaults(self) -> List[str]:
+        """默认服务的命令或目录被删了（比如 MCP 目录搬进仓库），按当前环境重新指过去。
+
+        只修「路径已经不存在」的默认服务；用户自己配过且在的，一个字都不动。
+        """
+        servers = default_servers()
+        if not servers:
+            return []
+        repaired: List[str] = []
+        with self.sessions() as session:
+            for values in servers:
+                row = session.scalar(select(MCPServer).where(MCPServer.name == values["name"]))
+                if row is None or row.transport != "stdio":
+                    continue
+                if os.path.isfile(row.command) and (not row.cwd or os.path.isdir(row.cwd)):
+                    continue
+                normalized = self._normalize(values)
+                row.command = normalized["command"]
+                row.args_json = normalized["args_json"]
+                row.cwd = normalized["cwd"]
+                row.status = "unchecked"
+                row.last_error = None
+                repaired.append(row.name)
+            if repaired:
+                session.commit()
+        if repaired:
+            logger.warning("default MCP servers repointed at their new paths: %s", ", ".join(repaired))
+        return repaired
+
     def _mark_seeded(self) -> None:
         if self.marker is None:
             return

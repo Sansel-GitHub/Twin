@@ -103,6 +103,37 @@ def twin_pids(port: int) -> List[int]:
     return [pid for pid in port_pids(port) if "twin.main:app" in _cmdline(pid)]
 
 
+def _cwd(pid: int) -> Optional[Path]:
+    result = subprocess.run(["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"],
+                            capture_output=True, text=True)
+    for line in result.stdout.splitlines():
+        if line.startswith("n"):
+            return Path(line[1:])
+    return None
+
+
+def feishu_pids(root: Optional[Path] = None) -> List[int]:
+    """属于这个 checkout 的飞书进程（监督进程和它的连接子进程）。
+
+    它们占着 data/.feishu-supervisor.lock：上一个 Twin 没清理干净时，
+    新拉起的监督进程会直接退出，飞书消息继续交给几天前的旧进程处理，
+    改完的代码永远不生效。所以 stop 要把它们一起收掉。
+    """
+    target = (root or ROOT).resolve()
+    listing = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
+    pids = []
+    for line in listing.splitlines():
+        parts = line.split(None, 1)
+        if len(parts) != 2 or not parts[0].isdigit():
+            continue
+        pid, command = int(parts[0]), parts[1]
+        if "twin.feishu" not in command or pid == os.getpid():
+            continue
+        if _cwd(pid) == target:
+            pids.append(pid)
+    return pids
+
+
 def terminate(pid: int) -> bool:
     try:
         os.kill(pid, signal.SIGTERM)
@@ -175,6 +206,9 @@ def stop(port: int = DEFAULT_PORT) -> int:
     for leftover in twin_pids(port):
         terminate(leftover)
         actions.append(f"已停止端口上遗留的 Twin 进程（pid {leftover}）")
+    for supervisor in feishu_pids():
+        terminate(supervisor)
+        actions.append(f"已停止飞书连接进程（pid {supervisor}）")
     if not actions:
         print("Twin 没有在运行")
         return 0

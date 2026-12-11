@@ -151,6 +151,37 @@ def check_ffmpeg(which: Callable[[str], Optional[str]]) -> Check:
     return Check("ffmpeg", OK, found)
 
 
+def _registered_rows(settings: Settings) -> List[tuple]:
+    """只读查库：(name, transport, command, cwd)，用来发现指向已删路径的服务。"""
+    database = settings.data_dir / "twin.db"
+    try:
+        connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=1)
+    except sqlite3.Error:
+        return []
+    try:
+        return list(connection.execute("select name, transport, command, cwd from mcp_servers"))
+    except sqlite3.Error:
+        return []
+    finally:
+        connection.close()
+
+
+def check_mcp_paths(settings: Settings) -> Optional[Check]:
+    """登记的 MCP 服务如果指向已经删掉的目录，转写会报 No such file or directory。"""
+    broken = []
+    for name, transport, command, cwd in _registered_rows(settings):
+        if transport != "stdio":
+            continue
+        if command and not Path(command).is_file():
+            broken.append(name)
+        elif cwd and not Path(cwd).is_dir():
+            broken.append(name)
+    if not broken:
+        return None
+    return Check("MCP 路径", WARN, f"{'、'.join(sorted(set(broken)))} 指向的目录或命令已不存在",
+                 "重跑 ./install.sh 会自动改回仓库里的路径，或在 /mcp 页更新启动命令")
+
+
 def _registered_servers(settings: Settings) -> set:
     """直接只读查库：install.sh 写的环境变量只是登记方式之一，老配置都在 /mcp 页存着。"""
     database = settings.data_dir / "twin.db"
@@ -254,6 +285,9 @@ def run_checks(settings: Settings, *, base_url: Optional[str] = None,
         checks.extend(check_models(names, chat, embed))
     checks.append(check_ffmpeg(which))
     checks.append(check_infomcp(infomcp_python, infomcp_cwd, infomcp_registered))
+    paths = check_mcp_paths(settings)
+    if paths:
+        checks.append(paths)
     checks.append(check_twin(status, port))
     checks.append(check_cloud(providers.get("deepseek")))
     return checks

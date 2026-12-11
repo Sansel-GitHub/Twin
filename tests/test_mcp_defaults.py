@@ -7,6 +7,7 @@ from twin.main import create_app
 AUTH = {"Authorization": "Bearer test-tools-token"}
 
 
+
 def start(settings):
     settings.tools_token = "test-tools-token"
     return TestClient(create_app(settings), headers=AUTH)
@@ -68,3 +69,37 @@ def test_mcp_child_env_bypasses_proxy_for_loopback(settings, monkeypatch):
     hosts = env["NO_PROXY"].split(",")
     assert "example.com" in hosts
     assert {"127.0.0.1", "localhost"} <= set(hosts)
+
+
+def test_default_server_pointing_at_a_deleted_path_is_repointed(settings, monkeypatch, tmp_path):
+    """MCP 目录搬走后，数据库里那条旧路径会让每次转写都「No such file or directory」。"""
+    old = tmp_path / "old-info-mcp"
+    old.mkdir()
+    monkeypatch.setenv("TWIN_INFOMCP_PYTHON", sys.executable)
+    monkeypatch.setenv("TWIN_INFOMCP_CWD", str(old))
+    with start(settings) as client:
+        first = client.get("/api/mcp/servers").json()[0]
+        assert first["cwd"] == str(old)
+
+    import shutil
+
+    shutil.rmtree(old)  # 目录真的不见了，才是线上那次 No such file or directory
+    moved = tmp_path / "moved-info-mcp"
+    moved.mkdir()
+    monkeypatch.setenv("TWIN_INFOMCP_CWD", str(moved))
+    with start(settings) as client:
+        rows = client.get("/api/mcp/servers").json()
+    assert [row["name"] for row in rows] == ["infomcp"]
+    assert rows[0]["cwd"] == str(moved)
+    assert rows[0]["command"] == sys.executable
+
+
+def test_server_with_a_live_path_is_left_alone(settings, monkeypatch, tmp_path):
+    monkeypatch.setenv("TWIN_INFOMCP_PYTHON", sys.executable)
+    monkeypatch.setenv("TWIN_INFOMCP_CWD", str(tmp_path))
+    with start(settings) as client:
+        first = client.get("/api/mcp/servers").json()[0]
+        client.put(f"/api/mcp/servers/{first['id']}", json={**first, "label": "我的转写"})
+    with start(settings) as client:
+        row = client.get("/api/mcp/servers").json()[0]
+    assert row["label"] == "我的转写"

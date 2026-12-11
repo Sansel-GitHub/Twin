@@ -4,6 +4,14 @@ from fastapi.testclient import TestClient
 from twin.config import Settings
 
 
+@pytest.fixture(autouse=True)
+def _clean_installer_env(monkeypatch):
+    """开发者本机 .env 里有真实的 MCP 路径，别让它漏进用例。"""
+    for prefix in ("INFOMCP", "DOUYIN", "XINFO"):
+        monkeypatch.delenv(f"TWIN_{prefix}_PYTHON", raising=False)
+        monkeypatch.delenv(f"TWIN_{prefix}_CWD", raising=False)
+
+
 @pytest.fixture()
 def settings(tmp_path):
     return Settings(

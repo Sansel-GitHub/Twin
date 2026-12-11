@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-06T04:40:25Z",
-  "updated_at": "2026-12-11T09:39:59Z",
+  "updated_at": "2026-12-11T12:45:27Z",
   "files": {
     ".env.example": {
       "role": "index",
@@ -95,9 +95,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "c63613c01d201091e122a320c094ac0a6a5c8315061378f231e79197b9c782ef",
-      "size": 68652,
-      "normalized_sha256": "c63613c01d201091e122a320c094ac0a6a5c8315061378f231e79197b9c782ef"
+      "sha256": "0ec3cb57fa23e3e1b7d9f5070a806ad9650c15d868b3bcf14af12ec8b55cd7bf",
+      "size": 68773,
+      "normalized_sha256": "0ec3cb57fa23e3e1b7d9f5070a806ad9650c15d868b3bcf14af12ec8b55cd7bf"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -593,9 +593,9 @@
     },
     "tests/conftest.py": {
       "role": "observe",
-      "sha256": "4c5cf4077d01b847361a59d9a77854c3de9ff2523250bda4c9089d9e64f8400e",
-      "size": 913,
-      "normalized_sha256": "4c5cf4077d01b847361a59d9a77854c3de9ff2523250bda4c9089d9e64f8400e"
+      "sha256": "0ff9165b74d0121f2b8739219e71f3a111575b6f23988b9130d7f5ebf429f171",
+      "size": 1250,
+      "normalized_sha256": "0ff9165b74d0121f2b8739219e71f3a111575b6f23988b9130d7f5ebf429f171"
     },
     "tests/js/admin.test.cjs": {
       "role": "observe",
@@ -677,9 +677,9 @@
     },
     "tests/test_doctor.py": {
       "role": "observe",
-      "sha256": "3c5b2132d55aa9f4e11af00b2800ffcc33962e5ed3bb7124440cf936531ec1b2",
-      "size": 7654,
-      "normalized_sha256": "3c5b2132d55aa9f4e11af00b2800ffcc33962e5ed3bb7124440cf936531ec1b2"
+      "sha256": "d43d8ebc6c491012c817ed7f257034a56c6386d629063a2d3e119c9ede5bfa91",
+      "size": 8616,
+      "normalized_sha256": "d43d8ebc6c491012c817ed7f257034a56c6386d629063a2d3e119c9ede5bfa91"
     },
     "tests/test_events.py": {
       "role": "observe",
@@ -713,9 +713,9 @@
     },
     "tests/test_mcp_defaults.py": {
       "role": "observe",
-      "sha256": "879ea235335e7255bc5dd8e13eb9bf2bbb3cb8c52f05afc12e0f7d2204a794e5",
-      "size": 2835,
-      "normalized_sha256": "879ea235335e7255bc5dd8e13eb9bf2bbb3cb8c52f05afc12e0f7d2204a794e5"
+      "sha256": "62cbcafa321c146e987ab6e330c202a39aa41b2b67fae7f1bc1575d26f5fd54e",
+      "size": 4336,
+      "normalized_sha256": "62cbcafa321c146e987ab6e330c202a39aa41b2b67fae7f1bc1575d26f5fd54e"
     },
     "tests/test_mcp_server.py": {
       "role": "observe",
@@ -737,9 +737,9 @@
     },
     "tests/test_service.py": {
       "role": "observe",
-      "sha256": "8f304a1a2e6fe6033a52c319572fd67bb8f6191757e6351adf2c69494408f6a5",
-      "size": 3667,
-      "normalized_sha256": "8f304a1a2e6fe6033a52c319572fd67bb8f6191757e6351adf2c69494408f6a5"
+      "sha256": "67d0798f9f31404b9b5b68652220945035dc758c754bbc253f6e22c39814b6db",
+      "size": 4445,
+      "normalized_sha256": "67d0798f9f31404b9b5b68652220945035dc758c754bbc253f6e22c39814b6db"
     },
     "tests/test_skills.py": {
       "role": "observe",
@@ -1024,9 +1024,9 @@
     },
     "twin/doctor.py": {
       "role": "index",
-      "sha256": "b3c2c45785a817c9ccbc7e34e7a545024ac8678295309a127eea3ab33da96c82",
-      "size": 13488,
-      "normalized_sha256": "b3c2c45785a817c9ccbc7e34e7a545024ac8678295309a127eea3ab33da96c82"
+      "sha256": "e024c10ec022f46b1ea2121e9db99617b1167b1092f366eedf7785411207fcda",
+      "size": 14835,
+      "normalized_sha256": "e024c10ec022f46b1ea2121e9db99617b1167b1092f366eedf7785411207fcda"
     },
     "twin/drafts.py": {
       "role": "index",
@@ -1114,9 +1114,9 @@
     },
     "twin/main.py": {
       "role": "index",
-      "sha256": "8f14eaac16a0d889a45465dec79ee3cc619b1a4cdedf7c581e4c43fdce67e5d2",
-      "size": 8547,
-      "normalized_sha256": "8f14eaac16a0d889a45465dec79ee3cc619b1a4cdedf7c581e4c43fdce67e5d2"
+      "sha256": "089fb47bb134002ae0e1d44acb9a1a5fea8586bca98d36f80fdccea8f226dbd2",
+      "size": 8772,
+      "normalized_sha256": "089fb47bb134002ae0e1d44acb9a1a5fea8586bca98d36f80fdccea8f226dbd2"
     },
     "twin/mcp_catalog.py": {
       "role": "index",
@@ -1126,9 +1126,9 @@
     },
     "twin/mcp_client.py": {
       "role": "index",
-      "sha256": "b3af9af3e13e4b8013265abbd97ad664f52c0875026010c29b11e666c3e1b7d4",
-      "size": 15358,
-      "normalized_sha256": "b3af9af3e13e4b8013265abbd97ad664f52c0875026010c29b11e666c3e1b7d4"
+      "sha256": "2813d6b39f28a281261ca11ede5e033062657ef6c9257c72e94c34b24b077cea",
+      "size": 16680,
+      "normalized_sha256": "2813d6b39f28a281261ca11ede5e033062657ef6c9257c72e94c34b24b077cea"
     },
     "twin/mcp_server.py": {
       "role": "index",
@@ -1156,9 +1156,9 @@
     },
     "twin/service.py": {
       "role": "index",
-      "sha256": "6f1b99487d9676c57f0ca367d22f7bcf3334cac668c2e43bd36bd5e77b37f66e",
-      "size": 10483,
-      "normalized_sha256": "6f1b99487d9676c57f0ca367d22f7bcf3334cac668c2e43bd36bd5e77b37f66e"
+      "sha256": "14c4449006d23064640187fdfc34da88913fcb72f442173c19006ffbbfc30a4d",
+      "size": 11867,
+      "normalized_sha256": "14c4449006d23064640187fdfc34da88913fcb72f442173c19006ffbbfc30a4d"
     },
     "twin/skills/__init__.py": {
       "role": "index",

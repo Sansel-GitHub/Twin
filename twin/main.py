@@ -81,6 +81,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         seeded = app.state.mcp_servers.ensure_defaults()
         if seeded:
             logger.info("registered default MCP servers: %s", ", ".join(seeded))
+        repaired = app.state.mcp_servers.refresh_defaults()
+        if repaired:
+            logger.warning("default MCP servers were pointing at deleted paths, repointed: %s",
+                           ", ".join(repaired))
         if settings.qdrant_enabled:
             try:
                 app.state.knowledge.ensure_namespaces()

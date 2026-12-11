@@ -48,6 +48,7 @@ def test_stop_boots_out_launchd_and_reaps_leftovers(tmp_path, monkeypatch):
     monkeypatch.setattr(service, "launchd_loaded", lambda: True)
     monkeypatch.setattr(service, "read_pid", lambda path=None: None)
     monkeypatch.setattr(service, "twin_pids", lambda port: [4242])
+    monkeypatch.setattr(service, "feishu_pids", lambda root=None: [])
     monkeypatch.setattr(service, "terminate", lambda pid: calls.append(("kill", pid)))
     monkeypatch.setattr(service.subprocess, "run",
                         lambda cmd, **kwargs: calls.append(("run", cmd)) or subprocess.CompletedProcess(cmd, 0))
@@ -80,3 +81,17 @@ def test_start_records_the_port_even_when_it_is_already_running(tmp_path, monkey
     monkeypatch.setattr(service, "health_ok", lambda port, timeout=1.0: True)
     assert service.start(2350) == 0
     assert (tmp_path / "twin.port").read_text(encoding="utf-8") == "2350"
+
+
+def test_feishu_processes_of_other_checkouts_are_left_alone(monkeypatch, tmp_path):
+    """只收属于本仓库的飞书进程；同一台机器上另一个 checkout 的实例不动。"""
+    here, other = tmp_path / "here", tmp_path / "other"
+    here.mkdir()
+    other.mkdir()
+    listing = """101 /usr/bin/python -m twin.feishu
+202 /usr/bin/python -m uvicorn twin.main:app
+303 /usr/bin/python -m twin.feishu --serve"""
+    monkeypatch.setattr(service.subprocess, "run",
+                        lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, 0, stdout=listing))
+    monkeypatch.setattr(service, "_cwd", lambda pid: {101: here, 303: other}.get(pid))
+    assert service.feishu_pids(here) == [101]
