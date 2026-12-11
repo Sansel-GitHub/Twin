@@ -30,4 +30,21 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
       - name: Test
-        run: pytest -q
+        run: |
+          set +e
+          python -c "import sys, pytest; print(sys.version); print('pytest', pytest.__version__)"
+          pytest -q > pytest.log 2>&1
+          status=$?
+          tail -80 pytest.log
+          if [ "$status" -ne 0 ]; then
+            # 把失败行写成 annotation：公开仓库也能通过 check-runs API 读到，便于不在现场时定位。
+            grep -E "^(FAILED|ERROR) " pytest.log | head -10 | while IFS= read -r line; do
+              echo "::error title=pytest::${line}"
+            done
+            if ! grep -qE "^(FAILED|ERROR) " pytest.log; then
+              tail -8 pytest.log | while IFS= read -r line; do
+                echo "::error title=pytest-log::${line}"
+              done
+            fi
+          fi
+          exit $status
