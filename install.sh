@@ -29,7 +29,7 @@ usage() {
   --model NAME        聊天模型（默认 qwen3:4b-instruct-2507-q4_K_M）
   --embed-model NAME  向量模型（默认 bge-m3）
   --base-url URL      本地 OpenAI 兼容服务地址（默认 http://127.0.0.1:11434/v1）
-  --infomcp-dir DIR   mcp-collection/info-mcp 的路径（默认找 ../mcp-collection/info-mcp）
+  --infomcp-dir DIR   info-mcp 的路径（默认是仓库里的 mcp-servers/info-mcp）
   --infomcp-repo URL  找不到 infomcp 时从该 git 仓库克隆到 vendor/infomcp
   --infomcp-ref REF   克隆用的分支或 tag（默认 main）
   --infomcp-pypi      从 PyPI 安装 infomcp 到 Twin 的 venv（不用克隆仓库）
@@ -165,7 +165,7 @@ if [ "$FRESH_ENV" = "1" ] || [ "$EMBED_SET" = "1" ]; then
   set_env TWIN_LOCAL_EMBED_UPSTREAM_MODEL "$EMBED_MODEL"
 fi
 
-: "${INFOMCP_DIR:=../mcp-collection/info-mcp}"
+: "${INFOMCP_DIR:=mcp-servers/info-mcp}"
 if [ "$INFOMCP_PYPI" = "1" ]; then
   log "从 PyPI 安装 infomcp"
   uv pip install --python .venv/bin/python infomcp
@@ -188,6 +188,19 @@ if [ "$INFOMCP_PYPI" = "0" ] && [ -x "$INFOMCP_DIR/setup.sh" ]; then
 elif [ "$INFOMCP_PYPI" = "0" ]; then
   warn "没找到 infomcp（${INFOMCP_DIR}）。转写/OCR 要它：加 --infomcp-pypi 装 PyPI 版，或用 --infomcp-dir 指目录。"
 fi
+
+install_repo_mcp() {
+  local dir="$1" prefix="$2"
+  [ -f "$dir/pyproject.toml" ] || return 0
+  log "安装 ${dir}"
+  uv venv --python 3.12 --allow-existing "$dir/.venv"
+  uv pip install --python "$dir/.venv/bin/python" -e "$dir"
+  set_env "TWIN_${prefix}_PYTHON" "$(cd "$dir" && pwd)/.venv/bin/python"
+  set_env "TWIN_${prefix}_CWD" "$(cd "$dir" && pwd)"
+}
+
+install_repo_mcp mcp-servers/douyin-mcp DOUYIN
+install_repo_mcp mcp-servers/xinfo XINFO
 
 if [ "$WITH_DOCTOR" = "1" ]; then
   log "[6/6] 自检"

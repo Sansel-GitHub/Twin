@@ -1,0 +1,12 @@
+.venv/
+models/
+out/
+data/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+*.egg-info/
+build/
+dist/
+.env

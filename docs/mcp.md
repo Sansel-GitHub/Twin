@@ -91,16 +91,17 @@ X 长文走 xinfo，抖音链接走 douyin；内容流量分析在 Skill 层（�
 - 查看工具说明
 - 直接填参数调用，查看结构化结果
 
-`install.sh` 装过 infomcp 后，首次启动会自动登记 `infomcp`；设置了 `TWIN_DOUYIN_PYTHON` / `TWIN_DOUYIN_CWD` 时连 `douyin` 一起登记。之后在页面上删掉，下次启动也不会被加回来。
+`install.sh` 会装好仓库里 `mcp-servers/` 下的三个服务，首次启动自动登记 `infomcp`、`douyin`、`xinfo`（各自需要
+`TWIN_*_PYTHON` / `TWIN_*_CWD` 两组变量）。之后在页面上删掉，下次启动也不会被加回来。
 
 当前已接入的 **infomcp** 示例：
 
 | 项 | 值 |
 |---|---|
 | 传输 | stdio |
-| 命令 | `<mcp-collection>/info-mcp/.venv/bin/python` |
+| 命令 | `mcp-servers/info-mcp/.venv/bin/python` |
 | 参数 | `["-m", "infomcp.mcp_server"]` |
-| 工作目录 | `<mcp-collection>/info-mcp` |
+| 工作目录 | `mcp-servers/info-mcp` |
 | 环境 | `INFOMCP_LLM_BASE_URL` / `INFOMCP_LLM_MODEL` |
 
 它会发现 `process`、`submit`、`wait`、`result`、`list_jobs`、`cancel` 六个工具。
@@ -111,9 +112,9 @@ Twin 通过 stdio 拉起 infomcp 的 MCP 进程，验证/调用完再关闭；in
 | 项 | 值 |
 |---|---|
 | 传输 | stdio |
-| 命令 | `<mcp-collection>/douyin-mcp/.venv/bin/python` |
+| 命令 | `mcp-servers/douyin-mcp/.venv/bin/python` |
 | 参数 | `["-m", "douyin_mcp.server"]` |
-| 工作目录 | `<mcp-collection>/douyin-mcp` |
+| 工作目录 | `mcp-servers/douyin-mcp` |
 | 环境 | `DOUYIN_MCP_MODEL_DIR`（SenseVoice 模型目录）、`DOUYIN_MCP_FFMPEG` |
 
 它只有一个工具 `douyin_asr`：`{"share": "<短链或分享文案>"}`，返回 `text`、`language`、`duration_sec`。
@@ -129,9 +130,9 @@ X / Twitter 长文由 **xinfo** 解析成图文 Markdown：
 | 项 | 值 |
 |---|---|
 | 传输 | stdio |
-| 命令 | `<Xinfo 仓库>/.venv/bin/python` |
+| 命令 | `mcp-servers/xinfo/.venv/bin/python` |
 | 参数 | `["-m", "xinfo.server"]` |
-| 工作目录 | `<Xinfo 仓库>` |
+| 工作目录 | `mcp-servers/xinfo` |
 
 工具 `x_article`：`{"share": "<帖子链接或含链接的分享文案>"}`，返回 `title`、`author`、`created_at`、
 `text`（带 `![](...)` 图片的 Markdown）、`images`、`char_count`。它走 FxEmbed 的

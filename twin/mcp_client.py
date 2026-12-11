@@ -50,7 +50,7 @@ def _venv_server(name: str, label: str, python: str, cwd: str, args: List[str]) 
 
 
 def default_servers() -> List[dict]:
-    """安装脚本写好 TWIN_*_PYTHON / TWIN_*_CWD 后，首次启动自动登记这两个外部服务。"""
+    """安装脚本写好 TWIN_*_PYTHON / TWIN_*_CWD 后，首次启动自动登记这些外部服务。"""
     candidates = [
         _venv_server("infomcp", "infomcp 转写/OCR",
                      os.environ.get("TWIN_INFOMCP_PYTHON", ""),
@@ -60,6 +60,10 @@ def default_servers() -> List[dict]:
                      os.environ.get("TWIN_DOUYIN_PYTHON", ""),
                      os.environ.get("TWIN_DOUYIN_CWD", ""),
                      ["-m", "douyin_mcp.server"]),
+        _venv_server("xinfo", "xinfo X 长文",
+                     os.environ.get("TWIN_XINFO_PYTHON", ""),
+                     os.environ.get("TWIN_XINFO_CWD", ""),
+                     ["-m", "xinfo.server"]),
     ]
     return [server for server in candidates if server is not None]
 

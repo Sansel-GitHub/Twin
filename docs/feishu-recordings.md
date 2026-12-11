@@ -28,7 +28,7 @@
 2. 点「测试」，确认发现 `process/submit/wait/result/list_jobs/cancel`；
 3. `.env` 里保持 `TWIN_TRANSCRIBE_SERVER=infomcp`（默认值）。
 
-安装依赖见项目 [README](../README.md)；infomcp 自己的 `ffmpeg`、模型和 venv 见 [info-mcp README](../../mcp-collection/info-mcp/README.md)。
+安装依赖见项目 [README](../README.md)；infomcp 自己的 `ffmpeg`、模型和 venv 见 [info-mcp README](../mcp-servers/info-mcp/README.md)。
 
 Twin 启动时会自动拉起飞书连接器监督进程（`TWIN_FEISHU_SUPERVISOR=0` 可关），只需要一个进程：
 

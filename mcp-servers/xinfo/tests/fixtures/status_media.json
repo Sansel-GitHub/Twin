@@ -1,0 +1,43 @@
+{
+  "code": 200,
+  "status": {
+    "id": "2002",
+    "text": "两张图片的帖子。",
+    "created_at": "Tue Dec 02 00:00:00 +0000 2025",
+    "author": {
+      "screen_name": "tester",
+      "name": "测试作者"
+    },
+    "media": {
+      "all": [
+        {
+          "type": "photo",
+          "url": "https://pbs.twimg.com/media/status-one.jpg",
+          "width": 1200,
+          "height": 800,
+          "altText": "第一张"
+        },
+        {
+          "type": "video",
+          "url": "https://pbs.twimg.com/media/status-video-thumb.jpg",
+          "width": 1280,
+          "height": 720
+        },
+        {
+          "type": "photo",
+          "url": "https://pbs.twimg.com/media/status-two.jpg",
+          "width": 1200,
+          "height": 800,
+          "altText": "第二张"
+        }
+      ],
+      "photos": [
+        {"type": "photo", "url": "https://pbs.twimg.com/media/status-one.jpg"},
+        {"type": "photo", "url": "https://pbs.twimg.com/media/status-two.jpg"}
+      ],
+      "videos": [
+        {"type": "video", "url": "https://pbs.twimg.com/media/status-video-thumb.jpg"}
+      ]
+    }
+  }
+}

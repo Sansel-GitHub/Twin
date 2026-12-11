@@ -16,6 +16,8 @@ pip 安装，模型权重按需下载，都不随本仓库分发。它们各自�
 | ffmpeg | 音视频转码 | LGPL-2.1+（发行版构建可能含 GPL 组件） | https://ffmpeg.org |
 | yt-dlp | 视频链接下载 | Unlicense | https://github.com/yt-dlp/yt-dlp |
 | CTranslate2 / Argos | 离线英中翻译 | MIT（代码）；模型许可见上游 | https://github.com/argosopentech |
+| Playwright | 抖音 Chrome 回退取音轨 | Apache-2.0 | https://github.com/microsoft/playwright-python |
+| FxTwitter 公开接口 | xinfo 读取 X 帖子/长文 | 第三方服务，仅读取公开数据 | https://github.com/FixTweet/FxTwitter |
 | FastAPI / SQLAlchemy / Qdrant Client | Web 服务与存储 | MIT / MIT / Apache-2.0 | 见各自 PyPI 页面 |
 
 ## 模型使用说明
@@ -27,3 +29,5 @@ pip 安装，模型权重按需下载，都不随本仓库分发。它们各自�
 - **ffmpeg** 由 `brew install ffmpeg` 或系统包管理器安装；Homebrew 的构建包含 GPL 组件，
   如果分发整包，请以你所分发构建的许可为准。
 - 语料和用户数据只在本机处理；接入 DeepSeek 时，只有你显式选择云端模型的请求会发往该服务。
+- 只有 `xinfo` 会访问外部接口（`api.fxtwitter.com`）读取公开帖子；转写、OCR 与翻译全程离线。
+- `mcp-servers/` 下的三个服务（info-mcp、douyin-mcp、xinfo）都各自带 MIT LICENSE。

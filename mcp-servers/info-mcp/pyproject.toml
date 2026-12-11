@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "infomcp"
+version = "0.1.1"
+description = "本地信息处理 MCP：录音/视频/B站/YouTube/抖音 转文字 + 截图 OCR，全程离线"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+keywords = ["mcp", "asr", "speech-to-text", "ocr", "offline", "sherpa-onnx"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: MacOS :: MacOS X",
+  "Operating System :: POSIX :: Linux",
+  "Topic :: Multimedia :: Sound/Audio :: Speech",
+  "Topic :: Text Processing",
+]
+dependencies = [
+  "mcp>=2,<3",
+  "sherpa-onnx>=1.10",
+  "numpy>=1.26",
+  "yt-dlp>=2024.10",
+  "ctranslate2>=4.0",
+  "sentencepiece>=0.2",
+  "pyobjc-framework-Vision>=10.3; sys_platform == 'darwin'",
+  "pyobjc-framework-Quartz>=10.3; sys_platform == 'darwin'",
+]
+
+[project.optional-dependencies]
+# 中文高质量识别（Paraformer + 标点 + VAD），体积较大，按需安装
+paraformer = [
+  "funasr>=1.1",
+  "torch",
+  "torchaudio",
+]
+
+[project.scripts]
+infomcp = "infomcp.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["infomcp*"]

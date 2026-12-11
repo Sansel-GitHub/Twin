@@ -76,4 +76,4 @@ tail -20 logs/twin.log             # Twin 日志
 - MCP 页显示「缺少 mcp 依赖」：在 Twin 的 venv 执行 `.venv/bin/python -m pip install 'mcp>=2.3,<3'`，刷新 `/mcp`。
 - MCP 工具调用失败：确认 Twin 在 `TWIN_MCP_BASE_URL`（默认 `http://127.0.0.1:2345`）上；MCP 进程由 DSH/客户端按需拉起，不常驻。
 - 外部 MCP 服务测试失败：检查 `/mcp` 里的 command/args/cwd/env。infomcp 的 command 指向
-  `<mcp-collection>/info-mcp/.venv/bin/python`，cwd 指向 `info-mcp`；用 `install.sh` 装过的话首次启动已自动登记。
+  `mcp-servers/info-mcp/.venv/bin/python`，cwd 指向 `mcp-servers/info-mcp`；用 `install.sh` 装过的话首次启动已自动登记。

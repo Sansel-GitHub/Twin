@@ -1,0 +1,35 @@
+name: mcp-servers CI
+
+on:
+  push:
+    branches: [main]
+    paths: ["mcp-servers/xinfo/**", "mcp-servers/douyin-mcp/**", ".github/workflows/mcp-servers-ci.yml"]
+  pull_request:
+    paths: ["mcp-servers/xinfo/**", "mcp-servers/douyin-mcp/**"]
+
+jobs:
+  xinfo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Test
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "mcp-servers/xinfo[dev]"
+          pytest mcp-servers/xinfo/tests -q
+
+  douyin-compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Byte-compile
+        run: python -m compileall -q mcp-servers/douyin-mcp/douyin_mcp

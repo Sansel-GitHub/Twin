@@ -1,0 +1,84 @@
+{
+  "code": 200,
+  "status": {
+    "id": "1001",
+    "text": "https://x.com/tester/status/1001",
+    "created_at": "Mon Dec 01 00:00:00 +0000 2025",
+    "author": {
+      "screen_name": "tester",
+      "name": "测试作者"
+    },
+    "media": {},
+    "article": {
+      "title": "带图长文样例",
+      "media_entities": [
+        {
+          "id": "media-9001",
+          "media_id": "9001",
+          "media_key": "3_9001",
+          "media_info": {
+            "__typename": "ApiImage",
+            "original_img_url": "https://pbs.twimg.com/media/fixture-9001.jpg",
+            "original_img_width": 1600,
+            "original_img_height": 900
+          }
+        },
+        {
+          "id": "media-9002",
+          "media_id": "9002",
+          "media_key": "3_9002",
+          "media_info": {
+            "__typename": "ApiImage",
+            "original_img_url": "https://pbs.twimg.com/media/fixture-9002.jpg"
+          }
+        }
+      ],
+      "content": {
+        "blocks": [
+          {"key": "a1", "type": "unstyled", "text": "开头。", "entityRanges": []},
+          {"key": "a2", "type": "atomic", "text": " ", "entityRanges": [{"key": 2, "offset": 0, "length": 1}]},
+          {"key": "a3", "type": "atomic", "text": " ", "entityRanges": [{"key": 1, "offset": 0, "length": 1}]},
+          {"key": "a4", "type": "unstyled", "text": "中间。", "entityRanges": []},
+          {"key": "a5", "type": "atomic", "text": " ", "entityRanges": [{"key": 4, "offset": 0, "length": 1}]},
+          {"key": "a6", "type": "atomic", "text": " ", "entityRanges": [{"key": 3, "offset": 0, "length": 1}]},
+          {"key": "a7", "type": "header-two", "text": "小结", "entityRanges": []},
+          {"key": "a8", "type": "unstyled", "text": "结尾。", "entityRanges": []}
+        ],
+        "entityMap": [
+          {
+            "key": "3",
+            "value": {
+              "type": "MEDIA",
+              "mutability": "Immutable",
+              "data": {"mediaItems": [{"localMediaId": "1", "mediaId": "9001", "mediaCategory": "DraftTweetImage"}]}
+            }
+          },
+          {
+            "key": "1",
+            "value": {
+              "type": "MARKDOWN",
+              "mutability": "Immutable",
+              "data": {"markdown": "```\nprint(1)\n```"}
+            }
+          },
+          {
+            "key": "2",
+            "value": {
+              "type": "MEDIA",
+              "mutability": "Immutable",
+              "data": {"mediaItems": [{"localMediaId": "2", "mediaId": "9001", "mediaCategory": "DraftTweetImage"}]}
+            }
+          },
+          {
+            "key": "4",
+            "value": {
+              "type": "MEDIA",
+              "mutability": "Immutable",
+              "data": {"mediaItems": [{"localMediaId": "3", "mediaId": "9002", "mediaCategory": "DraftTweetImage"}]}
+            }
+          }
+        ]
+      }
+    }
+  }
+}

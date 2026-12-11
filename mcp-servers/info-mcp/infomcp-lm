@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# infomcp 的 LM Studio 包装器：翻译走本地大模型（OpenAI 兼容端点）。
+# 用法与 .venv/bin/infomcp 完全一致：
+#   ./infomcp-lm run "英文视频.mp4" --translate
+#   ./infomcp-lm run "截图.png"
+# 可用环境变量覆盖，例如 INFOMCP_LLM_MODEL=qwen3-4b-instruct-2507 ./infomcp-lm ...
+set -euo pipefail
+cd "$(dirname "$0")"
+
+export INFOMCP_LLM_BASE_URL="${INFOMCP_LLM_BASE_URL:-http://localhost:1235/v1}"
+export INFOMCP_LLM_MODEL="${INFOMCP_LLM_MODEL:-qwen3-4b-instruct-2507}"
+export INFOMCP_TRANSLATE_BACKEND="${INFOMCP_TRANSLATE_BACKEND:-auto}"
+
+exec .venv/bin/infomcp "$@"

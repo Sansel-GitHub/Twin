@@ -47,3 +47,14 @@ def test_stale_infomcp_path_is_skipped(settings, monkeypatch, tmp_path):
     monkeypatch.setenv("TWIN_INFOMCP_CWD", str(tmp_path))
     with start(settings) as client:
         assert client.get("/api/mcp/servers").json() == []
+
+
+def test_all_bundled_mcp_servers_are_registered(settings, monkeypatch, tmp_path):
+    for prefix in ("INFOMCP", "DOUYIN", "XINFO"):
+        monkeypatch.setenv(f"TWIN_{prefix}_PYTHON", sys.executable)
+        monkeypatch.setenv(f"TWIN_{prefix}_CWD", str(tmp_path))
+    with start(settings) as client:
+        servers = client.get("/api/mcp/servers").json()
+    assert [server["name"] for server in servers] == ["infomcp", "douyin", "xinfo"]
+    assert servers[1]["args"] == ["-m", "douyin_mcp.server"]
+    assert servers[2]["args"] == ["-m", "xinfo.server"]

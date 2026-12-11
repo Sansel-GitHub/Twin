@@ -1,0 +1,8 @@
+mcp>=2,<3
+sherpa-onnx>=1.10
+numpy>=1.26
+yt-dlp>=2024.10
+ctranslate2>=4.0
+sentencepiece>=0.2
+pyobjc-framework-Vision>=10.3
+pyobjc-framework-Quartz>=10.3

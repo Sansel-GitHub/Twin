@@ -32,9 +32,9 @@ git clone https://github.com/Sansel-GitHub/Twin.git content-twin && cd content-t
 （用 LM Studio / Bionic 或别的服务）、`--no-models`、`--no-start`、`--infomcp-dir DIR`、
 `--port N`；`./install.sh --help` 看全部。
 
-转写与 OCR 由同源的 `mcp-collection` 仓库提供：把 `info-mcp` 放在 `../mcp-collection/info-mcp`，
-或用 `--infomcp-dir` 指过去，也可以 `--infomcp-repo <git 地址>` 让脚本克隆到 `vendor/infomcp`，
-或者 `--infomcp-pypi` 直接装 PyPI 上的 `infomcp`；没有它也能用文字对话和内容分析。
+转写与 OCR 由仓库里的 [mcp-servers/](mcp-servers/) 提供（`info-mcp`、`douyin-mcp`、`xinfo` 三个独立 MCP 服务），
+`install.sh` 会一次装好并自动登记；也可以用 `--infomcp-pypi` 只装 PyPI 上的 `infomcp`。
+只想要 MCP、不要 Twin 时，按 [mcp-servers/README](mcp-servers/README.md) 单独取那个目录。
 
 ### 手动安装
 
@@ -127,7 +127,7 @@ curl -s -X POST localhost:2345/api/skills/content.traffic/run \
 
 - **内容管理**：`我的创作` 和 `草稿灵感` 共用[内容集合](docs/collections.md)，没有独立页面；在 `/content` 打标、按集合筛选。
 - **Skills**：Twin 的判断方法注册表。第一个 Skill 是 `content.traffic`（内容流量拆解）；提示词、输出契约和版本都在 `skills/` 目录。
-- **MCP**：同时管理两个方向——Twin 作为 MCP Server 接入 DSH / Claude / Trae，以及 Twin 作为 MCP Client 接入 infomcp 等外部服务。页面可测试连接、发现工具、直接调用。用 `install.sh` 装过 infomcp 的话，首次启动会自动登记，不用手填路径。
+- **MCP**：同时管理两个方向——Twin 作为 MCP Server 接入 DSH / Claude / Trae，以及 Twin 作为 MCP Client 接入 `mcp-servers/` 下的三个本地服务。页面可测试连接、发现工具、直接调用；用 `install.sh` 装过之后首次启动自动登记，不用手填路径。
 - **API**：按标签分组的接口目录，支持筛选；底部有鉴权说明。需要在线调试时再进 FastAPI 自带的 Swagger `/docs`。
 
 所有页面共用 [管理后台前端规范](docs/admin-ui.md)：1240px 内容宽度、20px 左右留白、62px 头部，避免不同标签页边距不一致。
@@ -263,6 +263,7 @@ twin/
 ├── api/             # HTTP 接口
 └── main.py          # 应用装配
 install.sh           # 一条命令装依赖、模型与服务
+mcp-servers/         # 三个本地 MCP：info-mcp 转写/OCR、douyin-mcp、xinfo
 LICENSE / NOTICE.md  # MIT 许可与第三方组件说明
 docs/modules.yaml    # 模块地图（check_conventions 会检查覆盖）
 scripts/gateway_check.py

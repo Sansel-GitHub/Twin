@@ -1,0 +1,47 @@
+name: infomcp CI
+
+on:
+  push:
+    branches: [main]
+    paths: ["mcp-servers/info-mcp/**", ".github/workflows/infomcp-ci.yml"]
+  pull_request:
+    paths: ["mcp-servers/info-mcp/**"]
+
+concurrency:
+  group: infomcp-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mcp-servers/info-mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+      - name: Import and CLI smoke
+        run: |
+          python -c "import infomcp, infomcp.models, infomcp.service; print(infomcp.models.asr_dir())"
+          infomcp --help
+          infomcp models --help
+      - name: Extraction safety
+        run: |
+          python - <<'PY'
+          from infomcp import models
+          for bad in ("../x", "/etc/passwd"):
+              try:
+                  models._safe_members([bad])
+              except RuntimeError:
+                  continue
+              raise SystemExit(f"accepted unsafe path: {bad}")
+          print("ok")
+          PY

@@ -4,12 +4,15 @@ version = "0.1.0"
 requires-python = ">=3.10"
 
 [tool.pytest.ini_options]
+# mcp-servers/ 下是独立项目，各自有自己的测试；Twin 只跑 tests/。
+testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 target-version = "py310"
 line-length = 120
-extend-exclude = [".venv", "data", "logs", ".pytest_cache", ".ruff_cache"]
+# mcp-servers/ 下是独立项目，按各自目录的约定维护，不套用 Twin 的 lint。
+extend-exclude = [".venv", "data", "logs", "mcp-servers", ".pytest_cache", ".ruff_cache"]
 
 [tool.ruff.lint]
 # 只开"错误与死代码"：未定义名、未用导入/变量、可疑 bug、导入顺序。

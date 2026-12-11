@@ -1,0 +1,33 @@
+name: Publish infomcp
+
+# 打 tag 触发：git tag infomcp-v0.1.2 && git push github infomcp-v0.1.2
+# 首次使用前，在 PyPI 项目设置里添加 Trusted Publisher：
+#   Owner: Sansel-GitHub  Repository: Twin
+#   Workflow: publish-infomcp.yml  Environment: pypi
+# 这样 CI 不需要长期 API token。
+
+on:
+  push:
+    tags: ["infomcp-v*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: |
+          python -m pip install --upgrade build
+          python -m build mcp-servers/info-mcp -o dist
+          python -m pip install --upgrade twine
+          twine check dist/*
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/

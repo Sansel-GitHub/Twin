@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xinfo"
+version = "0.1.0"
+description = "把公开 X/Twitter 帖子或长文导出为带图片 Markdown 的 stdio MCP 服务"
+requires-python = ">=3.10"
+dependencies = ["mcp>=2,<3"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["xinfo"]

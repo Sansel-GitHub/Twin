@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "douyin-mcp"
+version = "0.1.0"
+description = "抖音分享链接本地 ASR，提供 MCP stdio 接口"
+requires-python = ">=3.10"
+dependencies = [
+  "mcp>=2,<3",
+  "numpy>=1.26",
+  "playwright>=1.50,<2",
+  "sherpa-onnx>=1.10",
+  "yt-dlp>=2024.10",
+]
+
+[project.scripts]
+douyin-mcp = "douyin_mcp.server:main"
