@@ -25,6 +25,9 @@ cd Twin
 预期：依次打印 `[1/6]` … `[6/6]`，最后输出「完成」和本机地址。首次约 15–30 分钟，
 大头是 Ollama 与两个模型。中断了直接重跑——脚本幂等，已完成的步骤会跳过，`.env` 不会被覆盖。
 
+装完会在独立会话里启动，关掉终端不会把它带走。如果是从别的工具或 agent 会话里触发的安装，
+用 `.venv/bin/python -m twin.service status` 确认，没在跑就 `start` 一次。
+
 可选参数：
 
 - `--cloud-only --deepseek-key sk-...`：不装本地模型，聊天与分析走 DeepSeek。
@@ -49,6 +52,18 @@ cd Twin
 - `/skills` 能看到 `content.traffic`。
 - `/mcp` 里 `infomcp`、`douyin`、`xinfo` 三个服务逐个点「测试」，都应变成 ready 并列出工具。
 - `/content` 是空列表。
+- 关掉终端再刷新页面，服务仍然在（独立会话启动）。
+
+### 常驻与开机自启
+
+```bash
+.venv/bin/python -m twin.service status
+.venv/bin/python -m twin.service install     # 写 LaunchAgent 并 bootstrap
+.venv/bin/python -m twin.service uninstall
+```
+
+`install` 必须在**你自己的 Terminal** 里跑：从 agent / CI 之类的非登录会话里调用
+`launchctl bootstrap` 会报 `5: Input/output error`，那不是配置错。
 
 ## 4. 转写与内容分析
 
@@ -106,6 +121,8 @@ infomcp models --check     # 模型落在 ~/Library/Application Support/infomcp
 | 抖音总是失败 | 没装 Chrome，或网络到不了抖音；优先用公开作品短链 |
 | 飞书报 99991672 | 权限没补全，回 `/setup` 补一次 |
 | 模型下载中断 | 重跑 `./install.sh`，已下载的会跳过 |
+| 装完过一会页面打不开 | 进程可能被会话回收：`.venv/bin/python -m twin.service status`，没在跑就 `start` |
+| `twin.service install` 报 5: Input/output error | 不在登录会话里，换自己的 Terminal 重跑 |
 | 想彻底重来 | 删 `.venv` 与 `mcp-servers/*/.venv`，保留 `.env` 和 `data/` 后重跑 |
 
 ## 验收清单

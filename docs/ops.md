@@ -1,41 +1,37 @@
 # 运行与运维（本机）
 
-## 由 launchd 托管（可选）
+## 服务管理
 
-`install.sh` 用 `nohup` 起后台进程，重启机器就没了。想开机自启、崩溃自动重启，给 Twin
-装一个用户级 LaunchAgent。把下面模板里的 `<仓库路径>` 换成实际路径，存成
-`~/Library/LaunchAgents/ai.twin.server.plist`：
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>ai.twin.server</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string><仓库路径>/.venv/bin/python</string>
-    <string>-m</string><string>uvicorn</string>
-    <string>twin.main:app</string>
-    <string>--host</string><string>127.0.0.1</string>
-    <string>--port</string><string>2345</string>
-  </array>
-  <key>WorkingDirectory</key><string><仓库路径></string>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string><仓库路径>/logs/twin-server.log</string>
-  <key>StandardErrorPath</key><string><仓库路径>/logs/twin-server.log</string>
-</dict></plist>
-```
+`install.sh` 用 `twin.service` 起进程：它用独立会话启动（`start_new_session`），
+所以关掉终端、或者从工具/agent 会话里安装完后，进程都不会跟着被回收。
+以前用 `nohup ... &` 起的方式在那种环境里会被整组杀掉，这是那次"装完就挂"的根因。
 
 ```bash
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ai.twin.server.plist
-launchctl list | grep twin
-launchctl kickstart -k gui/$(id -u)/ai.twin.server
-launchctl bootout gui/$(id -u)/ai.twin.server
+.venv/bin/python -m twin.service start      # 启动（已在跑就直接返回）
+.venv/bin/python -m twin.service status     # 健康检查 + PID
+.venv/bin/python -m twin.service stop       # 先 SIGTERM，5 秒不退再 SIGKILL
+tail -f logs/twin.log                       # 日志
 ```
 
-注意：`ProgramArguments` 用 `.venv/bin/python -m uvicorn`，不要用 `.venv/bin/uvicorn`——
-用 console script 启动时 launchd 会因 macOS 的 venv 权限检查报 `PermissionError: pyvenv.cfg`。
+### 开机自启（launchd）
+
+```bash
+.venv/bin/python -m twin.service install    # 写 plist、bootstrap、等健康检查
+.venv/bin/python -m twin.service uninstall  # bootout 并删除 plist
+```
+
+`install` 会按当前仓库和 Python 路径生成 `~/Library/LaunchAgents/ai.twin.server.plist`
+（RunAtLoad + KeepAlive），不需要手改模板。注意 `ProgramArguments` 必须是
+`.venv/bin/python -m uvicorn`，不要用 `.venv/bin/uvicorn`——后者在 launchd 下会因为
+macOS 的 venv 权限检查报 `PermissionError: pyvenv.cfg`。
+
+**如果 `install` 报 `5: Input/output error`**：说明当前不是你的登录会话（agent、CI、
+远程脚本里很常见），launchd 不认。在**你自己的 Terminal** 里跑一次同样的命令即可：
+
+```bash
+cd <仓库路径> && .venv/bin/python -m twin.service install
+launchctl print gui/$(id -u)/ai.twin.server | head -5
+```
 
 飞书长连接不用单独托管：Twin 启动时会拉一个监督子进程，凭据变化自动重连。
 本地模型服务由 Ollama / LM Studio / Bionic 各自托管，Twin 不负责拉起。

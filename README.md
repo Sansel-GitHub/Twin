@@ -69,6 +69,7 @@ Twin 只依赖 OpenAI 兼容的三件套：`/v1/models`、`/v1/chat/completions`
 - MCP 接入：`GET http://127.0.0.1:2345/mcp`
 - 内置 OpenAI 兼容模型接口：`GET http://127.0.0.1:2345/v1/models`
 - 健康检查：`GET http://127.0.0.1:2345/healthz`
+- 服务管理：`.venv/bin/python -m twin.service start|status|stop|install`
 - 任务列表：`GET http://127.0.0.1:2345/api/tasks`
 - 模型路由：`GET http://127.0.0.1:2345/api/routes`
 - 事件流（SSE）：`GET http://127.0.0.1:2345/api/events`
@@ -259,6 +260,7 @@ twin/
 ├── content.py       # 内容收拢、排队 content.traffic Skill、打开文件夹
 ├── mcp_server.py    # 对外 MCP stdio 服务（内容/任务/Skill）
 ├── mcp_client.py    # Twin 作为 MCP Client 连接外部服务
+├── service.py       # 本机服务管理：独立会话启动、状态/停止、launchd 安装
 ├── doctor.py        # 安装自检：模型服务、模型名、ffmpeg、infomcp
 ├── api/             # HTTP 接口
 └── main.py          # 应用装配

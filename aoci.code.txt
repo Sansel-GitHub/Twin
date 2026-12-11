@@ -9,9 +9,9 @@ LICENSE[SZ8T]: F:MIT 许可全文，声明代码可自由使用、修改与再�
 NOTICE.md[SZ7T]: F:第三方组件与模型许可清单：Ollama、Qwen3、bge-m3、SenseVoice、Paraformer、ffmpeg、Playwright 等 | R:code:LICENSE, code:README.md, code:mcp-servers/README.md | A:## 模型使用说明 | S:SenseVoice 与 Paraformer 适用 FunASR Model License v1.1，要求保留模型名与作者（Alibaba/FunAudioLLM）；模型不入库、按需下载；Homebrew 的 ffmpeg 含 GPL 组件；只有 xinfo 会访问 api.fxtwitter.com。
 PRD-v0.3.md[SZ7L]: F:当前产品蓝图：语料模型、检索、写作简报与内容流水线 | R:code:PRD.md | A:2. 三条铁律 | S:这是当前版本的需求口径；改动实现前先确认没有和这里的分层与边界冲突
 PRD.md[SZ6M]: F:第一版产品需求：定位、用户场景、分层架构与知识命名空间 | R:code:PRD-v0.3.md | A:三、核心设计原则 | S:第一版蓝图，现状以 PRD-v0.3 和代码为准，冲突时不要拿它当实现依据
-README.md[SZ8M]: F:项目入口文档：能力、运行要求、一键安装、模型服务选择、页面入口、飞书扫码、MCP 与许可 | R:code:docs/model-gateway.md, code:install.sh, code:mcp-servers/README.md, code:docs/fresh-install.md | A:## 快速开始 | S:默认路径是 install.sh 加 Ollama（qwen3:4b-instruct-2507-q4_K_M + bge-m3），仅支持 macOS；三个 MCP 在 mcp-servers/ 下，install.sh 会一起装；只想要 MCP 用稀疏检出；换机验收步骤在 docs/fresh-install.md；页面或模块变化时同步 docs/modules.yaml 与这里。
-install.sh[OV8M]: F:一键安装：uv 与 venv、ffmpeg、Ollama 与模型、.env、三个 MCP、自检并启动 | R:code:.env.example, code:twin/doctor.py, code:mcp-servers/README.md | A:--cloud-only, --infomcp-pypi, --infomcp-dir, --infomcp-repo | S:可重复运行且不覆盖已有 .env：只有新建 .env 或显式传 --model/--embed-model/--base-url 才写模型键；默认从仓库 mcp-servers/ 装三个服务并写 TWIN_*_PYTHON/CWD；--infomcp-pypi 只替换 info-mcp；非 macOS 直接拒绝。
-pyproject.toml[FQ7T]: F:Twin 的项目元数据与 ruff、mypy、pytest 检查配置；mcp-servers 下的独立项目不套用这套规则 | R:code:requirements-dev.txt | A:[tool.ruff.lint] | S:ruff 只开错误与死代码规则，格式统一交给独立的一次性格式化，不要往这里加排版规则；pytest 的 testpaths 只跑 tests/
+README.md[SZ8M]: F:项目入口文档：能力、运行要求、一键安装、模型服务、页面入口、MCP 与许可 | R:code:docs/model-gateway.md, code:install.sh, code:mcp-servers/README.md, code:docs/fresh-install.md | A:## 快速开始 | S:默认 install.sh 加 Ollama（qwen3:4b-instruct-2507-q4_K_M + bge-m3），仅支持 macOS；三个 MCP 在 mcp-servers/；换机验收 docs/fresh-install.md；服务管理用 python -m twin.service；页面或模块变化时同步 docs/modules.yaml。
+install.sh[OV8M]: F:一键安装：uv 与 venv、ffmpeg、Ollama 与模型、.env、三个 MCP、自检并启动 | R:code:.env.example, code:twin/doctor.py, code:twin/service.py | A:--cloud-only, --infomcp-pypi, --launchd | S:可重复运行且不覆盖已有 .env；默认用 twin.service start（独立会话），--launchd 额外注册开机自启；--infomcp-pypi 只替换 info-mcp；非 macOS 直接拒绝。
+pyproject.toml[FQ7T]: F:twin 的项目元数据与 ruff、mypy、pytest 配置；mcp-servers 下的独立项目不套用 | R:code:requirements-dev.txt | A:[tool.pytest.ini_options] | S:pytest 的 testpaths 只跑 tests/，pythonpath 必须是 .（全新克隆里 twin 没被安装成包）；ruff 只开错误与死代码规则，不往这里加排版规则。
 requirements-dev.txt[FQ6T]: F:开发依赖：运行时依赖加固定版本的 ruff、mypy 与 coverage | R:code:requirements.txt | A:ruff==0.17.6 | S:ruff 与 mypy 固定版本，升级必须单独跑全量测试
 requirements.txt[FV7T]: F:运行时依赖：Web、数据库、飞书、向量库、MCP、加密与二维码 | R:code:pyproject.toml | A:cryptography>=42,<53 | S:缺 mcp 时服务仍能启动；扫码接入依赖 lark-oapi 的 register_app（≥1.5.5）
 
@@ -25,11 +25,11 @@ collections.md[SB7S]: F:内容集合（我的创作与草稿灵感）的语义�
 content-analysis.md[SA8M]: F:内容从 MCP 入库到流量分析的完整链路与 Skill 契约 | R:code:twin/content.py, code:skills/content.traffic/skill.json | A:## 数据怎么流动 | S:分析只认 content.traffic Skill 的输出契约；云文档权限授给扫码接入的人；Tools 广场已删除，不要再引入本地工具包
 creation.md[SA7S]: F:我的创作数据：补录播放、点赞、收藏、评论与互动率口径 | R:code:twin/creation.py | A:### 写平台数据 | S:互动率只用播放做分母，分母为零时返回 0
 feishu-recordings.md[SI7T]: F:飞书接入与联调：扫码创建应用、补充权限、连接器自动重载、infomcp 与手机验收 | R:code:twin/feishu/register.py, code:twin/feishu/workflow.py, code:mcp-servers/info-mcp/README.md | A:## 0. 扫码接入（推荐） | S:飞书只有扫码这一个入口，不再支持手工填凭据或 HTTP 回调；图片报 99991672 用 /setup 补权限；草稿报 1770040 自动在应用云空间建文档；infomcp 路径现在是 mcp-servers/info-mcp。
-fresh-install.md[SZ7S]: F:新机器验收清单：前提、一键安装、doctor、网页、转写、链接、云模式、单独取 MCP 与排障 | R:code:install.sh, code:twin/doctor.py, code:mcp-servers/README.md | A:## 验收清单 | S:假定全新机器且能装 Homebrew；模型总量约 3.7GB；失败排障表要跟 doctor 的检查项对齐，新增检查项时同步这里。
+fresh-install.md[SZ7S]: F:新机器验收：安装、doctor、网页、转写、链接、常驻与自启、单独取 MCP、排障 | R:code:install.sh, code:twin/doctor.py, code:twin/service.py, code:mcp-servers/README.md | A:## 验收清单 | S:装完在独立会话里启动，关终端不会停；launchd 安装必须在登录会话里做（agent 环境会报 5: Input/output error）；排障表要跟 doctor 检查项对齐。
 mcp.md[SI8S]: F:Twin 作为 MCP Server 与 Client 的双向契约、三个本地服务接入与首次启动预置 | R:code:twin/mcp_server.py, code:twin/mcp_client.py, code:mcp-servers/README.md | A:## Twin 作为 MCP Client / Host | S:外部 MCP 只接本机可信服务，stdio 子进程只拿基础环境与该服务自己的 env；install.sh 配好 TWIN_*_PYTHON/CWD 后首次启动登记 infomcp/douyin/xinfo，删掉不会复活。
 model-gateway.md[SC7T]: F:内置模型网关：模型登记、功能接口、Ollama 与 LM Studio/云模式的配置对照及迁移边界 | R:code:twin/model_gateway.py, code:twin/doctor.py | A:## 初次安装的默认值 | S:默认值三处必须一致（config.py 常量、.env.example、install.sh）；ttl 只对 1234/1235 生效；TWIN_MODEL_PROFILE=cloud 时聊天走云端但向量仍要本地，DeepSeek 没有 embeddings。
-modules.yaml[SG8S]: F:模块地图：每个顶层模块的职责、入口、配置项与依赖 | R:code:scripts/check_conventions.py | A:modules: | S:新增或重命名 twin/ 顶层模块必须同步登记，check_conventions 会拦漏项；config_keys 只列该模块真正读取的变量。
-ops.md[SO7T]: F:本机运维：可选 launchd 托管、连接器监督、模型内存策略与常见故障排查 | R:code:twin/feishu/__main__.py, code:twin/doctor.py | A:## 常见排查 | S:install.sh 用 nohup 起进程，launchd 是可选加装；ProgramArguments 必须用 python -m uvicorn，console script 会因 venv 权限报 pyvenv.cfg；TWIN_MODEL_TTL 只对 LM Studio/Bionic 生效；infomcp 在 mcp-servers/info-mcp。
+modules.yaml[SG8S]: F:模块地图：每个顶层模块的职责、入口、配置项与依赖 | R:code:scripts/check_conventions.py | A:modules: | S:新增或重命名 twin/ 顶层模块必须同步登记；config_keys 只列真正读取的变量；service 与 doctor 都是无 config 依赖的运维入口。
+ops.md[SO7T]: F:本机运维：twin.service 启停、launchd 自启、内存策略与常见故障排查 | R:code:twin/service.py, code:twin/feishu/__main__.py, code:twin/doctor.py | A:## 服务管理 | S:用 nohup 从会话里起的进程会被整组回收，所以统一走 twin.service（start_new_session）；launchd 要在登录会话里装，否则报 5: Input/output error；ProgramArguments 必须 python -m uvicorn；TWIN_MODEL_TTL 只对 LM Studio/Bionic 生效。
 
 ===/<repository>/scripts/===
 check_conventions.py[XQ9S]: F:机械约束检查：注释、共享前端、分层依赖、模块地图与静默异常 | R:code:tests/test_conventions.py | A:check_repo | S:新增规则必须配正反样例测试，并在 check_repo 里真正接线，否则等于没有规则
@@ -77,6 +77,7 @@ mcp_server.py[EN9S]: F:对外的 stdio MCP 服务，暴露 14 个工具并转发
 model_gateway.py[IN8M]: F:内置模型网关：发现模型、转发 chat/embedding 并记录每次调用 | R:code:twin/gateway_catalog.py | A:ModelGateway | S:只有 provider.native_ttl（LM Studio/Bionic 的 1234/1235）才发 ttl；模型能力（chat/embedding）决定功能接口能否绑定；调用记录只存模型、状态、耗时和 token，不存正文。
 models.py[PD9M]: F:全部 ORM 表：任务、内容、集合、对话、MCP、网关、草稿与连接器凭据 | R:code:twin/db.py | A:ConnectorCredential | S:时间一律存 naive UTC；新字段用 Mapped[T] 声明并登记到 db.ADDED_COLUMNS；连接器 Secret 只存密文
 publish.py[DB8M]: F:草稿发布编排与 Publisher 协议；自动发布失败必须私聊告诉用户，而不是只记日志 | R:code:twin/feishu/publish.py | A:PublishService,AutoPublisher | S:发布目标只能通过 Publisher 注入；服务层不能 import 飞书适配器；自动发布失败发「发布失败 + 原因」，通知本身失败只记日志
+service.py[OR8S]: F:本机服务管理：独立会话启动、PID 文件、状态/停止、launchd 安装与卸载 | R:code:twin/config.py, code:docs/ops.md | A:start, stop, status, render_launchd, install_launchd | S:必须 start_new_session=True，否则从 agent/工具会话里起的进程会跟着整组被杀；PID 文件在 logs/twin.pid，端口已健康时 start 直接返回；launchd 在非登录会话里会报 5: Input/output error，只能提示到终端执行。
 task_types.py[CC8T]: F:任务类型常量，飞书、入库、Skills、任务页共用的跨层契约 | R:code:twin/tasks.py | A:MCP_TRANSCRIBE_TASK | S:任务类型只能在这里定义；服务层不得从 api/feishu 反向取字符串
 tasks.py[DW8T]: F:任务状态机：queued/running/succeeded/failed/retrying 的合法迁移与事件发布 | R:code:twin/models.py | A:TaskService | S:状态迁移只能走 TaskService.transition；非法迁移抛 InvalidTransition，页面应显示 409
 text.py[CG7T]: F:跨模块共用的链接与逐字稿时间戳规则，以及单行清洗 | R:code:twin/content.py | A:URL_PATTERN | S:链接和时间戳规则只在这里定义；各处入口必须引用同一份，避免同一条消息在不同入口被识别成不同东西
@@ -150,9 +151,9 @@ credentials.py[CS8T]: F:连接器凭据的本地加密存储：Fernet 密文入�
 bug_report.yml[SZ5T]: F:Bug 报告模板：现象、复现、doctor 输出、模型服务类型、机器与日志 | R:code:twin/doctor.py, code:README.md | A:python -m twin.doctor | S:强制要求 doctor 输出，减少「模型 503 不知道为什么」的来回；模板不放安全漏洞细节，安全问题走私密渠道。
 
 ===/<repository>/.github/workflows/===
-ci.yml[OV8T]: F:GitHub Actions CI：macOS runner 上装依赖并跑 pytest（含 ruff、mypy、约定检查与前端行为测试） | R:code:install.sh, code:docs/modules.yaml | A:pytest -q | S:用 macos-14 而不是 ubuntu：OCR 与 open 命令是 macOS 分支；node 由 setup-node 装，否则前端测试会被 skip；CI 只验证，不下载模型也不启动服务。
-infomcp-ci.yml[OV7T]: F:infomcp 的 CI：ubuntu 上装包、CLI 冒烟、解压越界校验 | R:code:mcp-servers/README.md, code:.github/workflows/ci.yml | A:infomcp models --help | S:只跑冒烟不下载模型；解压校验必须覆盖 ../ 与绝对路径；只在 mcp-servers/info-mcp 变化时触发。
-mcp-servers-ci.yml[OV6T]: F:xinfo 的离线测试与 douyin-mcp 的字节编译检查 | R:code:mcp-servers/README.md, code:.github/workflows/infomcp-ci.yml | A:pytest mcp-servers/xinfo/tests | S:xinfo 测试用 fixtures 不联网；douyin 只做 compileall，因为它需要 Chrome 与模型才能跑。
+ci.yml[OV8T]: F:GitHub Actions 主 CI：ubuntu 上装依赖、跑 pytest，失败时把用例写成 annotation | R:code:install.sh, code:docs/modules.yaml | A:pytest -q | S:账号拿不到托管 macOS runner（报 macos-14-arm64-us-default 不支持），所以用 ubuntu；Finder 相关用例在 Linux 上 skip；pythonpath=. 让裸 pytest 能 import twin；失败 annotation 供远程定位。
+infomcp-ci.yml[OV7T]: F:infomcp 的 CI：装包、CLI 冒烟、解压越界校验 | R:code:mcp-servers/README.md, code:.github/workflows/ci.yml | A:infomcp models --help | S:不下载模型；解压校验覆盖 ../ 与绝对路径；已去掉 paths 过滤（首次推送不会触发），可用 workflow_dispatch 手动跑。
+mcp-servers-ci.yml[OV6T]: F:xinfo 的离线测试与 douyin-mcp 的字节编译检查 | R:code:mcp-servers/README.md, code:.github/workflows/infomcp-ci.yml | A:pytest mcp-servers/xinfo/tests | S:xinfo 测试用 fixtures 不联网；douyin 只做 compileall，因为它需要 Chrome 与模型；没有 paths 过滤，push 与 PR 都跑。
 publish-infomcp.yml[OV8T]: F:tag infomcp-v* 触发：构建 info-mcp 并用 PyPI Trusted Publishing 发布 | R:code:.github/workflows/infomcp-ci.yml, code:mcp-servers/info-mcp/pyproject.toml | A:pypa/gh-action-pypi-publish | S:用 OIDC 不用长期 token，PyPI 端要登记 Owner Sansel-GitHub / Repository Twin / Workflow publish-infomcp.yml / Environment pypi；tag 前缀必须是 infomcp-v。
 
 ===/<repository>/mcp-servers/===

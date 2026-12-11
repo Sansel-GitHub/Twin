@@ -168,6 +168,11 @@ modules:
     entry: twin/connectors
     config_keys: [FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID]
     depends: [db, models]
+  - id: service
+    purpose: 本机服务进程管理：独立会话启动、PID 文件、状态/停止与 launchd 安装
+    entry: twin/service.py
+    config_keys: []
+    depends: [config]
   - id: doctor
     purpose: 安装自检：Python、数据目录、本地模型服务、模型名、ffmpeg、infomcp 与 Twin 端口
     entry: twin/doctor.py

@@ -12,6 +12,7 @@ WITH_MODELS=1
 WITH_OLLAMA=1
 WITH_START=1
 WITH_DOCTOR=1
+WITH_LAUNCHD=0
 CLOUD_ONLY=0
 DEEPSEEK_KEY=""
 INFOMCP_DIR=""
@@ -37,6 +38,7 @@ usage() {
   --no-ollama         不安装/启动 Ollama（你已经用 LM Studio、Bionic 或别的服务）
   --no-models         不下载模型
   --no-start          装完不启动 Twin
+  --launchd           同时注册 LaunchAgent（开机自启、崩溃重启）
   --no-doctor         跳过自检
   --cloud-only        不装本地模型，聊天与分析走 DeepSeek（向量仍需要本地服务）
   --deepseek-key KEY  写入 TWIN_DEEPSEEK_API_KEY（云模式必需）
@@ -66,6 +68,7 @@ while [ $# -gt 0 ]; do
     --no-ollama) WITH_OLLAMA=0 ;;
     --no-models) WITH_MODELS=0 ;;
     --no-start) WITH_START=0 ;;
+    --launchd) WITH_LAUNCHD=1 ;;
     --no-doctor) WITH_DOCTOR=0 ;;
     --cloud-only) CLOUD_ONLY=1 ;;
     --deepseek-key) DEEPSEEK_KEY="$2"; shift ;;
@@ -208,19 +211,12 @@ if [ "$WITH_DOCTOR" = "1" ]; then
 fi
 
 if [ "$WITH_START" = "1" ]; then
-  if curl -fsS -m 2 "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; then
-    log "Twin 已经在 127.0.0.1:$PORT 运行"
-  else
-    nohup .venv/bin/python -m uvicorn twin.main:app --host 127.0.0.1 --port "$PORT" >logs/twin.log 2>&1 &
-    for _ in $(seq 1 30); do
-      curl -fsS -m 2 "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1 && break
-      sleep 1
-    done
-    curl -fsS -m 2 "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1 \
-      || die "Twin 没起来，看 logs/twin.log"
-    log "Twin 已启动：http://127.0.0.1:$PORT"
-    open "http://127.0.0.1:$PORT" >/dev/null 2>&1 || true
+  if [ "$WITH_LAUNCHD" = "1" ]; then
+    .venv/bin/python -m twin.service install --port "$PORT" \
+      || warn "launchd 没装上，先按独立会话启动；需要常驻时在终端跑一次上面的命令。"
   fi
+  .venv/bin/python -m twin.service start --port "$PORT" || die "Twin 没起来，看 logs/twin.log"
+  open "http://127.0.0.1:$PORT" >/dev/null 2>&1 || true
 fi
 
 cat <<EOF
@@ -230,5 +226,6 @@ cat <<EOF
   飞书接入   http://127.0.0.1:$PORT/setup（可选，扫码即可）
   云端模型   需要时在 .env 填 TWIN_DEEPSEEK_API_KEY
   日志       logs/twin.log、logs/ollama.log
-  停止       pkill -f "uvicorn twin.main:app"
+  状态/停止   .venv/bin/python -m twin.service status | stop
+  开机自启    .venv/bin/python -m twin.service install（或重跑 ./install.sh --launchd）
 EOF
