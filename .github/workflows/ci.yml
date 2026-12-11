@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -11,8 +12,10 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-14
-    timeout-minutes: 25
+    # 这个账号暂时拿不到 GitHub 托管的 macOS runner（报 macos-14-arm64-us-default 不支持）。
+    # 单元测试与平台无关，先用 ubuntu；macOS 上的真实验证走 pre-push 与 python -m twin.doctor。
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

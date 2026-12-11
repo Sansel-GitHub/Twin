@@ -3,9 +3,8 @@ name: mcp-servers CI
 on:
   push:
     branches: [main]
-    paths: ["mcp-servers/xinfo/**", "mcp-servers/douyin-mcp/**", ".github/workflows/mcp-servers-ci.yml"]
   pull_request:
-    paths: ["mcp-servers/xinfo/**", "mcp-servers/douyin-mcp/**"]
+  workflow_dispatch:
 
 jobs:
   xinfo:

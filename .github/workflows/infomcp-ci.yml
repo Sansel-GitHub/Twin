@@ -3,9 +3,8 @@ name: infomcp CI
 on:
   push:
     branches: [main]
-    paths: ["mcp-servers/info-mcp/**", ".github/workflows/infomcp-ci.yml"]
   pull_request:
-    paths: ["mcp-servers/info-mcp/**"]
+  workflow_dispatch:
 
 concurrency:
   group: infomcp-ci-${{ github.ref }}
