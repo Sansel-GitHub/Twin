@@ -7,3 +7,5 @@ __pycache__/
 .env
 data/
 logs/
+.env.tmp
+vendor/

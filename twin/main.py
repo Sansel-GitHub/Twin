@@ -88,6 +88,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         _seed_routes(settings)
+        seeded = app.state.mcp_servers.ensure_defaults()
+        if seeded:
+            logger.info("registered default MCP servers: %s", ", ".join(seeded))
         if settings.qdrant_enabled:
             try:
                 app.state.knowledge.ensure_namespaces()
@@ -136,7 +139,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             settings.feishu_owner_open_id = saved.owner_open_id
 
     app.state.feishu_registration = FeishuRegistration(app.state.credentials, apply_credentials)
-    app.state.mcp_servers = McpServerService(db.SessionLocal)
+    app.state.mcp_servers = McpServerService(db.SessionLocal, marker=settings.data_dir / ".mcp-defaults-seeded")
     app.state.ingest = ContentIngestService(db.SessionLocal, app.state.artifacts,
                                             app.state.task_service, app.state.mcp_servers)
     app.state.recordings = RecordingWorkflow(

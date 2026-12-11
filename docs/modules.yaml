@@ -5,7 +5,7 @@ modules:
   - id: config
     purpose: 环境配置与目录布局
     entry: twin/config.py
-    config_keys: [TWIN_DATA_DIR, TWIN_SKILLS_DIR, TWIN_DB_URL, TWIN_QDRANT_PATH, TWIN_GATEWAY_BASE_URL, TWIN_GATEWAY_API_KEY, TWIN_LOCAL_CHAT_MODEL, TWIN_LOCAL_EMBED_MODEL, TWIN_CLOUD_CHAT_MODEL, FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID, FEISHU_VERIFICATION_TOKEN]
+    config_keys: [TWIN_DATA_DIR, TWIN_SKILLS_DIR, TWIN_DB_URL, TWIN_QDRANT_PATH, TWIN_GATEWAY_BASE_URL, TWIN_GATEWAY_API_KEY, TWIN_MODEL_PROFILE, TWIN_LOCAL_CHAT_MODEL, TWIN_LOCAL_EMBED_MODEL, TWIN_CLOUD_CHAT_MODEL, FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID, FEISHU_VERIFICATION_TOKEN]
     depends: []
   - id: db
     purpose: SQLite 引擎与建表
@@ -35,7 +35,7 @@ modules:
   - id: model_gateway
     purpose: 模型发现、OpenAI 兼容转发、流式响应和 SQLite 调用记录
     entry: twin/model_gateway.py
-    config_keys: [TWIN_LOCAL_MODEL_BASE_URL, TWIN_LOCAL_MODEL_API_KEY, TWIN_LOCAL_CHAT_UPSTREAM_MODEL, TWIN_LOCAL_EMBED_UPSTREAM_MODEL, TWIN_DEEPSEEK_API_KEY, TWIN_CLOUD_CHAT_UPSTREAM_MODEL]
+    config_keys: [TWIN_LOCAL_MODEL_BASE_URL, TWIN_LOCAL_MODEL_API_KEY, TWIN_LOCAL_CHAT_UPSTREAM_MODEL, TWIN_LOCAL_EMBED_UPSTREAM_MODEL, TWIN_DEEPSEEK_API_KEY, TWIN_CLOUD_CHAT_UPSTREAM_MODEL, TWIN_MODEL_TTL]
     depends: [config, db, gateway]
   - id: knowledge
     purpose: Qdrant 四命名空间（me/books/method/benchmark）
@@ -93,9 +93,9 @@ modules:
     config_keys: [TWIN_MCP_BASE_URL, TWIN_TOOLS_TOKEN]
     depends: [api]
   - id: mcp_client
-    purpose: Twin 作为 MCP Client 连接外部服务，发现并调用工具
+    purpose: Twin 作为 MCP Client 连接外部服务，发现并调用工具；首次启动预置安装脚本装好的 infomcp
     entry: twin/mcp_client.py
-    config_keys: []
+    config_keys: [TWIN_INFOMCP_PYTHON, TWIN_INFOMCP_CWD, TWIN_DOUYIN_PYTHON, TWIN_DOUYIN_CWD]
     depends: [models, db]
   - id: main
     purpose: 应用装配与启动/关闭生命周期
@@ -168,3 +168,8 @@ modules:
     entry: twin/connectors
     config_keys: [FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OWNER_OPEN_ID]
     depends: [db, models]
+  - id: doctor
+    purpose: 安装自检：Python、数据目录、本地模型服务、模型名、ffmpeg、infomcp 与 Twin 端口
+    entry: twin/doctor.py
+    config_keys: [TWIN_MODEL_PROFILE, TWIN_LOCAL_MODEL_BASE_URL, TWIN_LOCAL_CHAT_UPSTREAM_MODEL, TWIN_LOCAL_EMBED_UPSTREAM_MODEL, TWIN_DEEPSEEK_API_KEY, TWIN_INFOMCP_PYTHON, TWIN_INFOMCP_CWD]
+    depends: [config]

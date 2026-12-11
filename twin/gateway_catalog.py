@@ -9,6 +9,10 @@ from urllib.parse import urlsplit
 
 from twin.config import Settings
 
+# LM Studio 默认 1234，Bionic 用 1235。只有这两家认请求里的 ttl，别的 OpenAI 兼容服务会忽略它。
+NATIVE_TTL_PORTS = {1234, 1235}
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
 
 @dataclass(frozen=True)
 class Provider:
@@ -22,6 +26,15 @@ class Provider:
     @property
     def configured(self) -> bool:
         return bool(self.enabled and self.base_url and (self.api_key or not self.key_required))
+
+    @property
+    def native_ttl(self) -> bool:
+        """只有 LM Studio / Bionic 支持按请求卸载模型；对 Ollama 发 ttl 只会让人误以为它生效。"""
+        try:
+            parsed = urlsplit(self.base_url)
+            return parsed.hostname in LOCAL_HOSTS and parsed.port in NATIVE_TTL_PORTS
+        except ValueError:
+            return False
 
     def headers(self) -> dict:
         return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
@@ -40,14 +53,18 @@ class GatewayCatalog:
 
     def __init__(self, settings: Settings):
         self.path = settings.data_dir / "gateway-registry.json"
+        local_models = [Model(settings.local_embed_model, "local", settings.local_embed_upstream_model, "embedding")]
+        if not settings.cloud_only:
+            # 云模式不登记本地聊天模型：同一个 ID 既属于本地又属于云端会让人分不清请求发去了哪里。
+            local_models.insert(0, Model(settings.local_chat_model, "local",
+                                        settings.local_chat_upstream_model, "chat"))
         self.defaults = (
             {item.id: item for item in (
                 Provider("local", "本地模型", settings.local_model_base_url.rstrip("/"), settings.local_model_api_key),
                 Provider("deepseek", "DeepSeek", "https://api.deepseek.com/v1", settings.deepseek_api_key, True),
             )},
             {item.id: item for item in (
-                Model(settings.local_chat_model, "local", settings.local_chat_upstream_model, "chat"),
-                Model(settings.local_embed_model, "local", settings.local_embed_upstream_model, "embedding"),
+                *local_models,
                 Model(settings.cloud_chat_model, "deepseek", settings.cloud_chat_upstream_model, "chat"),
             )},
         )

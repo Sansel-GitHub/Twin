@@ -26,10 +26,28 @@
 | 配置 | 用途 |
 |---|---|
 | `TWIN_GATEWAY_MODE=embedded` | 随 Twin 启动，默认方式 |
-| `TWIN_LOCAL_MODEL_BASE_URL` | 本地 OpenAI 兼容服务的版本地址。Ollama 默认使用 `http://127.0.0.1:11434/v1` |
-| `TWIN_LOCAL_CHAT_UPSTREAM_MODEL`、`TWIN_LOCAL_EMBED_UPSTREAM_MODEL` | 本地服务实际加载的模型 ID，分别用于聊天和文本向量化 |
+| `TWIN_LOCAL_MODEL_BASE_URL` | 本地 OpenAI 兼容服务的版本地址，默认 `http://127.0.0.1:11434/v1`（Ollama） |
+| `TWIN_LOCAL_CHAT_UPSTREAM_MODEL`、`TWIN_LOCAL_EMBED_UPSTREAM_MODEL` | 本地服务实际加载的模型 ID，默认 `qwen3:4b-instruct-2507-q4_K_M` 与 `bge-m3` |
+| `TWIN_MODEL_TTL` | 只有 LM Studio / Bionic（端口 1234/1235）会收到这个请求级卸载参数；Ollama 忽略它，用 `OLLAMA_KEEP_ALIVE` |
 | `TWIN_DEEPSEEK_API_KEY` | 启用 DeepSeek，保存在本机 `.env` |
 | `TWIN_CLOUD_CHAT_UPSTREAM_MODEL` | DeepSeek 实际模型 ID，当前模板使用 `deepseek-flash` |
+
+三种本地服务只需换地址和模型 ID：
+
+| 服务 | `TWIN_LOCAL_MODEL_BASE_URL` | 聊天模型 | 向量模型 |
+|---|---|---|---|
+| Ollama | `http://127.0.0.1:11434/v1` | `qwen3:4b-instruct-2507-q4_K_M` | `bge-m3` |
+| LM Studio / Bionic | `http://127.0.0.1:1235/v1` | `qwen3-4b-instruct-2507` | `text-embedding-bge-m3` |
+| 任意 OpenAI 兼容服务 | 服务自己的地址 | 服务里显示的 ID | 服务里显示的 ID |
+
+`python -m twin.doctor` 会读取这份配置，直接告诉你服务是否可达、模型名是否对得上。
+
+### 只用云端
+
+`TWIN_MODEL_PROFILE=cloud` 时，网页对话、飞书、内容分析和 Skill 默认都用 `TWIN_CLOUD_CHAT_MODEL`；
+本地聊天模型不再注册进路由，避免同一个 ID 分不清请求发去了哪。此时不需要本地聊天模型，
+但**向量模型仍取 `TWIN_LOCAL_EMBED_MODEL`**：语料导入和写作简报要本地向量化，DeepSeek 没有
+embeddings 接口。`./install.sh --cloud-only --deepseek-key sk-...` 会自动写好这几项。
 
 `TWIN_LOCAL_CHAT_MODEL`、`TWIN_LOCAL_EMBED_MODEL` 和 `TWIN_CLOUD_CHAT_MODEL` 是 Twin 路由使用的初始 ID。管理页保存的配置优先。比如现有配置用 `deepseek-v3` 作为路由 ID，页面会同时显示实际转发的 `deepseek-flash`。
 

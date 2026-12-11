@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator, List
+from pathlib import Path
+from typing import Any, AsyncIterator, List, Optional
 
 try:
     from mcp import ClientSession, StdioServerParameters
@@ -22,6 +24,7 @@ except ModuleNotFoundError:  # 管理页仍可打开，连接时再给出安装�
     streamable_http_client = None  # type: ignore[assignment]
     MCP_AVAILABLE = False
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from twin.models import MCPServer
 
@@ -32,19 +35,72 @@ BASE_ENV_KEYS = {
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "SSL_CERT_FILE",
 }
 
+logger = logging.getLogger("twin.mcp_client")
+
 
 class McpClientError(Exception):
     pass
 
 
+def _venv_server(name: str, label: str, python: str, cwd: str, args: List[str]) -> Optional[dict]:
+    if not python or not cwd or not os.path.isfile(python) or not os.path.isdir(cwd):
+        return None
+    return {"name": name, "label": label, "transport": "stdio",
+            "command": python, "args": args, "cwd": cwd}
+
+
+def default_servers() -> List[dict]:
+    """安装脚本写好 TWIN_*_PYTHON / TWIN_*_CWD 后，首次启动自动登记这两个外部服务。"""
+    candidates = [
+        _venv_server("infomcp", "infomcp 转写/OCR",
+                     os.environ.get("TWIN_INFOMCP_PYTHON", ""),
+                     os.environ.get("TWIN_INFOMCP_CWD", ""),
+                     ["-m", "infomcp.mcp_server"]),
+        _venv_server("douyin", "douyin 抖音转写",
+                     os.environ.get("TWIN_DOUYIN_PYTHON", ""),
+                     os.environ.get("TWIN_DOUYIN_CWD", ""),
+                     ["-m", "douyin_mcp.server"]),
+    ]
+    return [server for server in candidates if server is not None]
+
+
 class McpServerService:
-    def __init__(self, session_factory):
+    def __init__(self, session_factory, marker: Optional[Path] = None):
         self.sessions = session_factory
+        # 预置只做一次：用户删掉默认服务后，下次启动不能再把它加回来。
+        self.marker = marker
 
     def list(self) -> List[dict]:
         with self.sessions() as session:
             rows = session.scalars(select(MCPServer).order_by(MCPServer.created_at)).all()
             return [self.serialize(row) for row in rows]
+
+    def ensure_defaults(self) -> List[str]:
+        """只在第一次启动时按安装脚本的环境变量预置外部服务，之后一个字都不改。"""
+        servers = default_servers()
+        if not servers or self.marker is None or self.marker.is_file():
+            return []
+        with self.sessions() as session:
+            if session.scalar(select(MCPServer).limit(1)) is not None:
+                self._mark_seeded()
+                return []
+            try:
+                for values in servers:
+                    session.add(MCPServer(**self._normalize(values)))
+                session.commit()
+            except IntegrityError:
+                session.rollback()
+                logger.warning("default MCP servers were created by another process; keeping existing rows")
+                self._mark_seeded()
+                return []
+        self._mark_seeded()
+        return [values["name"] for values in servers]
+
+    def _mark_seeded(self) -> None:
+        if self.marker is None:
+            return
+        self.marker.parent.mkdir(parents=True, exist_ok=True)
+        self.marker.write_text("default external MCP servers were seeded on first start\n", encoding="utf-8")
 
     def get(self, server_id: str) -> dict:
         with self.sessions() as session:

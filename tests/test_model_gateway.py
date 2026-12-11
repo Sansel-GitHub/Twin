@@ -161,3 +161,22 @@ def test_named_embedding_interface_uses_the_selected_capability(embedded):
     assert client.put(path, json=feature).status_code == 200
     assert client.post(path + "/run", json={"input": ["Twin"]}).json()["embeddings"] == [[0.25, 0.75]]
     assert client.post("/api/gateway/test/find-similar").json()["dimensions"] == 2
+
+
+def test_ttl_is_only_forwarded_to_lm_studio_style_providers(embedded, settings, monkeypatch):
+    """Ollama 不认 ttl：默认的 11434 不该收到这个字段，1234/1235 才发。"""
+    from twin.main import create_app
+
+    monkeypatch.setenv("TWIN_MODEL_TTL", "120")
+    client, upstream = embedded
+    body = {"model": "local-chat", "messages": [{"role": "user", "content": "hi"}]}
+    assert client.post("/v1/chat/completions", json=body).status_code == 200
+    assert "ttl" not in upstream.forwarded[-1][1]
+
+    settings.local_model_base_url = "http://127.0.0.1:1235/v1"
+    app = create_app(settings)
+    asyncio.run(app.state.model_gateway.client.aclose())
+    app.state.model_gateway.client = httpx.AsyncClient(transport=httpx.MockTransport(upstream.reply))
+    with TestClient(app, headers=OWNER) as lm_studio:
+        assert lm_studio.post("/v1/chat/completions", json=body).status_code == 200
+    assert upstream.forwarded[-1][1]["ttl"] == 120

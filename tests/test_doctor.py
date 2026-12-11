@@ -1,0 +1,117 @@
+import re
+from io import StringIO
+from pathlib import Path
+
+from twin import doctor
+from twin.config import (
+    DEFAULT_LOCAL_CHAT_MODEL,
+    DEFAULT_LOCAL_EMBED_MODEL,
+    DEFAULT_LOCAL_MODEL_BASE_URL,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def named(checks, name):
+    return next(check for check in checks if check.name == name)
+
+
+def test_all_green_when_service_has_both_models(settings):
+    checks = doctor.run_checks(
+        settings,
+        models=lambda url, key: [DEFAULT_LOCAL_CHAT_MODEL, DEFAULT_LOCAL_EMBED_MODEL],
+        health=lambda url: True,
+        which=lambda name: "/usr/bin/" + name,
+    )
+    assert named(checks, "本地模型服务").status == doctor.OK
+    assert named(checks, "聊天模型").status == doctor.OK
+    assert named(checks, "向量模型").status == doctor.OK
+    assert named(checks, "Twin 服务").status == doctor.OK
+    assert doctor.exit_code(checks) == 0
+
+
+def test_missing_chat_model_fails_with_pull_hint(settings):
+    checks = doctor.run_checks(
+        settings,
+        models=lambda url, key: [DEFAULT_LOCAL_EMBED_MODEL],
+        health=lambda url: False,
+        which=lambda name: None,
+    )
+    chat = named(checks, "聊天模型")
+    assert chat.status == doctor.FAIL
+    assert f"ollama pull {DEFAULT_LOCAL_CHAT_MODEL}" in chat.hint
+    assert named(checks, "向量模型").status == doctor.OK
+    assert doctor.exit_code(checks) == 1
+
+
+def test_unreachable_model_service_explains_how_to_start_it(settings):
+    def offline(url, key):
+        raise doctor.ProbeError("连接被拒绝")
+
+    checks = doctor.run_checks(settings, models=offline, health=lambda url: False,
+                               which=lambda name: "/usr/bin/ffmpeg")
+    service = named(checks, "本地模型服务")
+    assert service.status == doctor.FAIL
+    assert service.detail == f"{DEFAULT_LOCAL_MODEL_BASE_URL} 连不上（连接被拒绝）"
+    assert "ollama serve" in service.hint
+    assert not any(check.name == "聊天模型" for check in checks)
+
+
+def test_render_summarises_without_shouting_when_green(settings):
+    checks = doctor.run_checks(
+        settings,
+        models=lambda url, key: [DEFAULT_LOCAL_CHAT_MODEL, DEFAULT_LOCAL_EMBED_MODEL],
+        health=lambda url: True,
+        which=lambda name: "/usr/bin/ffmpeg",
+    )
+    buffer = StringIO()
+    doctor.render(checks, buffer)
+    output = buffer.getvalue()
+    assert "通过" in output
+    assert "失败" not in output
+
+
+def test_infomcp_paths_are_checked_not_assumed(tmp_path):
+    python = tmp_path / "python"
+    python.write_text("", encoding="utf-8")
+    assert doctor.check_infomcp(str(python), str(tmp_path)).status == doctor.OK
+    assert doctor.check_infomcp(str(python), str(tmp_path / "missing")).status == doctor.WARN
+    assert doctor.check_infomcp("", "").status == doctor.INFO
+
+
+def test_env_example_matches_code_defaults():
+    """三处默认值必须一致：config.py、.env.example、install.sh。新用户复制模板就得能跑。"""
+    values = {}
+    for line in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines():
+        if line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        values[key.strip()] = value.strip()
+    assert values["TWIN_LOCAL_MODEL_BASE_URL"] == DEFAULT_LOCAL_MODEL_BASE_URL
+    assert values["TWIN_LOCAL_CHAT_MODEL"] == DEFAULT_LOCAL_CHAT_MODEL
+    assert values["TWIN_LOCAL_CHAT_UPSTREAM_MODEL"] == DEFAULT_LOCAL_CHAT_MODEL
+    assert values["TWIN_LOCAL_EMBED_MODEL"] == DEFAULT_LOCAL_EMBED_MODEL
+    assert values["TWIN_LOCAL_EMBED_UPSTREAM_MODEL"] == DEFAULT_LOCAL_EMBED_MODEL
+
+    script = (ROOT / "install.sh").read_text(encoding="utf-8")
+    assert re.search(r'^MODEL="%s"' % re.escape(DEFAULT_LOCAL_CHAT_MODEL), script, re.M)
+    assert re.search(r'^EMBED_MODEL="%s"' % re.escape(DEFAULT_LOCAL_EMBED_MODEL), script, re.M)
+    assert re.search(r'^BASE_URL="%s"' % re.escape(DEFAULT_LOCAL_MODEL_BASE_URL), script, re.M)
+
+
+def test_cloud_key_saved_in_admin_ui_counts_as_configured(settings):
+    """密钥可能只存在 gateway-registry.json（管理页保存），自检不能只读环境变量。"""
+    from twin.gateway_catalog import GatewayCatalog
+
+    GatewayCatalog(settings).put_provider("deepseek", "DeepSeek", "https://api.deepseek.com/v1", True, "sk-test")
+    providers, _ = GatewayCatalog(settings).snapshot()
+    assert doctor.check_cloud(providers["deepseek"]).status == doctor.OK
+
+
+def test_cloud_profile_demands_a_cloud_key_and_skips_the_local_probe(settings):
+    settings.model_profile = "cloud"
+    settings.deepseek_api_key = ""
+    checks = doctor.run_checks(settings, health=lambda url: False, which=lambda name: None)
+    assert named(checks, "DeepSeek").status == doctor.FAIL
+    assert not any(check.name == "本地模型服务" for check in checks)
+    assert doctor.exit_code(checks) == 1

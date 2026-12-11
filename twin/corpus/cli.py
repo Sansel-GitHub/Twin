@@ -5,7 +5,7 @@
     python -m twin.corpus stats
     python -m twin.corpus search "护城河"
 
-只依赖本地模型服务（默认 Bionic :1235），不产生任何云端调用。
+只依赖 TWIN_LOCAL_MODEL_BASE_URL 指向的本地模型服务，不产生任何云端调用。
 """
 
 from __future__ import annotations

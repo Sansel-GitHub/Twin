@@ -1,0 +1,54 @@
+name: Bug 报告
+description: 装不上、跑不起来、模型不响应、页面报错
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先跑一次 `python -m twin.doctor`，把结果贴进来——大部分问题它会直接指出原因。
+        安全问题请勿在这里公开细节。
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 你期望的结果，和实际看到的结果。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎么复现
+      description: 越具体越好：点了哪个页面、发了什么、日志里最后一行是什么。
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: python -m twin.doctor 的输出
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: 本地模型服务
+      options:
+        - Ollama
+        - LM Studio / Bionic
+        - 只用云端（DeepSeek）
+        - 还没装
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: 机器与系统
+      description: 例如 macOS 15.5 / Apple M2 / 16GB
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志（可选）
+      description: logs/twin.log、logs/ollama.log，或转写失败的原始报错。
+      render: text

@@ -359,7 +359,9 @@
           requestJSON('/api/tasks?limit=5')
         ]);
         Object.assign(catalog, {providers: gateway.providers, models: gateway.models, features});
-        $('gateway-state').textContent = `${gateway.mode === 'embedded' ? '内置网关' : '外置网关'} · ${gateway.endpoint} · ${gateway.providers.filter(item => item.status === 'ready').length} 个服务已连接`;
+        const ready = gateway.providers.filter(item => item.status === 'ready').length;
+        const missing = ready ? '' : ' · 还没有可用的模型服务：先跑 ./install.sh，或 python -m twin.doctor 看缺什么';
+        $('gateway-state').textContent = `${gateway.mode === 'embedded' ? '内置网关' : '外置网关'} · ${gateway.endpoint} · ${ready} 个服务已连接${missing}`;
         $('catalog-editors').hidden = gateway.mode !== 'embedded';
         showProviders(gateway.providers, gateway.mode === 'embedded');
         options(field('model', 'provider'), gateway.providers, '选择服务');

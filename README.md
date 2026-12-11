@@ -1,5 +1,7 @@
 # Twin — 数字分身内容平台
 
+[![CI](https://github.com/Sansel-GitHub/Twin/actions/workflows/ci.yml/badge.svg)](https://github.com/Sansel-GitHub/Twin/actions/workflows/ci.yml)
+
 把「我」的作品、阅读与思考数字化，让一个越来越懂我的分身，持续产出能获客、能建立影响力的内容。
 
 完整设计见 [PRD.md](PRD.md)。
@@ -8,32 +10,68 @@
 
 已有管理首页、内置模型网关、任务路由、Skill 判断层与异步执行。飞书录音、视频链接和图片经本机 MCP 转成文字后，会进入「内容管理」，由本地千问自动分析它在自媒体流量上好在哪。
 
+## 运行要求
+
+- **macOS**（Intel 与 Apple Silicon 都行）。OCR 走系统 Vision，常驻服务可用 launchd 托管；Windows / Linux 暂不支持。
+- 内存 8 GB 起（16 GB 更稳），磁盘约 6 GB。
+- 本地模型服务：任何 OpenAI 兼容端点。`install.sh` 默认装 Ollama，也可以用 LM Studio / Bionic 或只用云端模型。
+- 不需要 Node、Docker；Python 由 uv 自动准备。
+
 ## 快速开始
 
 ```bash
-# 1. 环境
+git clone https://github.com/Sansel-GitHub/Twin.git content-twin && cd content-twin
+./install.sh
+```
+
+脚本会装 uv、虚拟环境、ffmpeg、Ollama，拉 `qwen3:4b-instruct-2507-q4_K_M`（约 2.5 GB）和
+`bge-m3`（约 1.2 GB），生成 `.env`，接好 infomcp，跑自检，然后启动管理后台。
+可重复运行：已经装好的步骤会跳过，已有的 `.env` 不会被覆盖。
+
+常用参数：`--cloud-only`（不装本地模型，走 DeepSeek）、`--deepseek-key KEY`、`--no-ollama`
+（用 LM Studio / Bionic 或别的服务）、`--no-models`、`--no-start`、`--infomcp-dir DIR`、
+`--port N`；`./install.sh --help` 看全部。
+
+转写与 OCR 由同源的 `mcp-collection` 仓库提供：把 `info-mcp` 放在 `../mcp-collection/info-mcp`，
+或用 `--infomcp-dir` 指过去，也可以 `--infomcp-repo <git 地址>` 让脚本克隆到 `vendor/infomcp`，
+或者 `--infomcp-pypi` 直接装 PyPI 上的 `infomcp`；没有它也能用文字对话和内容分析。
+
+### 手动安装
+
+```bash
 uv venv --python 3.12
 source .venv/bin/activate
 uv pip install -r requirements.txt
-
-# 2. 配置
 cp -n .env.example .env
-# 按需填写本地模型服务地址、DeepSeek 密钥和飞书应用凭据
-
-# 3. 启动 Twin 与内置网关
+python -m twin.doctor                                  # 先自检
 uvicorn twin.main:app --host 127.0.0.1 --port 2345
 ```
 
+`python -m twin.doctor` 逐项检查 Python、数据目录、模型服务、模型名、ffmpeg 和 infomcp，
+失败时直接告诉你下一条命令该敲什么。
+
+### 模型服务怎么选
+
+Twin 只依赖 OpenAI 兼容的三件套：`/v1/models`、`/v1/chat/completions`、`/v1/embeddings`。
+**模型权重文件本身不是服务**，得有一个运行时把它加载成 HTTP 接口；这个运行时可以很小。
+
+| 选择 | 要装什么 | 说明 |
+|---|---|---|
+| **Ollama**（默认） | 一个安装包 | `install.sh` 自动装好；模型 ID 与 `.env.example` 一致 |
+| LM Studio / Bionic | 桌面 App | 地址改 `http://127.0.0.1:1235/v1`，模型 ID 用 App 里显示的名字（如 `qwen3-4b-instruct-2507`、`text-embedding-bge-m3`）；只有它认请求级的 `ttl` 闲置卸载 |
+| 只用云端 | 一个 DeepSeek key | `./install.sh --cloud-only --deepseek-key sk-...`；聊天与分析走云端，内容会出网，不再是全本地 |
+
+启动后：
+
 - 管理后台：[http://127.0.0.1:2345](http://127.0.0.1:2345)
 - AI 对话：[http://127.0.0.1:2345/chat](http://127.0.0.1:2345/chat)
-- 内置 OpenAI 兼容模型接口：[http://127.0.0.1:2345/v1/models](http://127.0.0.1:2345/v1/models)
+- 内容管理：`GET http://127.0.0.1:2345/content`
+- MCP 接入：`GET http://127.0.0.1:2345/mcp`
+- 内置 OpenAI 兼容模型接口：`GET http://127.0.0.1:2345/v1/models`
 - 健康检查：`GET http://127.0.0.1:2345/healthz`
 - 任务列表：`GET http://127.0.0.1:2345/api/tasks`
 - 模型路由：`GET http://127.0.0.1:2345/api/routes`
 - 事件流（SSE）：`GET http://127.0.0.1:2345/api/events`
-- AI 对话：`GET http://127.0.0.1:2345/chat`
-- 内容管理：`GET http://127.0.0.1:2345/content`
-- MCP 接入：`GET http://127.0.0.1:2345/mcp`
 - API 目录：`GET http://127.0.0.1:2345/api`（Swagger 调试仍在 `/docs`）
 - 转写任务与失败重试：`GET http://127.0.0.1:2345/feishu/tasks`
 
@@ -89,7 +127,7 @@ curl -s -X POST localhost:2345/api/skills/content.traffic/run \
 
 - **内容管理**：`我的创作` 和 `草稿灵感` 共用[内容集合](docs/collections.md)，没有独立页面；在 `/content` 打标、按集合筛选。
 - **Skills**：Twin 的判断方法注册表。第一个 Skill 是 `content.traffic`（内容流量拆解）；提示词、输出契约和版本都在 `skills/` 目录。
-- **MCP**：同时管理两个方向——Twin 作为 MCP Server 接入 DSH / Claude / Trae，以及 Twin 作为 MCP Client 接入 infomcp 等外部服务。页面可测试连接、发现工具、直接调用。
+- **MCP**：同时管理两个方向——Twin 作为 MCP Server 接入 DSH / Claude / Trae，以及 Twin 作为 MCP Client 接入 infomcp 等外部服务。页面可测试连接、发现工具、直接调用。用 `install.sh` 装过 infomcp 的话，首次启动会自动登记，不用手填路径。
 - **API**：按标签分组的接口目录，支持筛选；底部有鉴权说明。需要在线调试时再进 FastAPI 自带的 Swagger `/docs`。
 
 所有页面共用 [管理后台前端规范](docs/admin-ui.md)：1240px 内容宽度、20px 左右留白、62px 头部，避免不同标签页边距不一致。
@@ -131,10 +169,10 @@ Twin 的 MCP 服务是独立 stdio 进程，只调用 Twin 的本机 HTTP API：
 可以自己决定怎么做增长分析；MCP Server 也暴露了 `creation_list`、`creation_tag`、`creation_metrics`。
 字段和调用方式见 [我的创作数据](docs/creation.md)。
 
-## 网关与迁移到 Mac Mini
+## 网关与迁移到另一台 Mac
 
-1. 从 Gitee 克隆 Twin，在目标 Mac 按快速开始建虚拟环境并创建自己的 `.env`。
-2. 同一个 Twin 服务提供管理页与 `/v1/models`、`/v1/chat/completions`、`/v1/embeddings`。Ollama 或 Bionic 提供本地推理，DeepSeek 提供按需云端推理。按实际安装情况设置模型 ID 和服务地址，再在首页点「检测连接」。
+1. 克隆 Twin，在目标 Mac 上跑 `./install.sh`（或按手动安装建虚拟环境、写 `.env`）。
+2. 同一个 Twin 服务提供管理页与 `/v1/models`、`/v1/chat/completions`、`/v1/embeddings`。本地推理交给 Ollama / LM Studio / Bionic，云端交给 DeepSeek；按实际安装情况设置模型 ID 和服务地址，再在首页点「检测连接」。
 3. 用 `python -m scripts.gateway_check` 查看模型清单。页面「测试」或脚本的 `--inference` 会向所选模型发送固定样例。调用记录保存模型、状态、延时和可用的 token 数。
 
 更细的配置、验证和迁移边界见 [内置模型网关](docs/model-gateway.md)。
@@ -221,13 +259,22 @@ twin/
 ├── content.py       # 内容收拢、排队 content.traffic Skill、打开文件夹
 ├── mcp_server.py    # 对外 MCP stdio 服务（内容/任务/Skill）
 ├── mcp_client.py    # Twin 作为 MCP Client 连接外部服务
+├── doctor.py        # 安装自检：模型服务、模型名、ffmpeg、infomcp
 ├── api/             # HTTP 接口
 └── main.py          # 应用装配
+install.sh           # 一条命令装依赖、模型与服务
+LICENSE / NOTICE.md  # MIT 许可与第三方组件说明
 docs/modules.yaml    # 模块地图（check_conventions 会检查覆盖）
 scripts/gateway_check.py
 skills/              # Skill 包（content.traffic/...）
 tests/
 ```
+
+## 许可与第三方
+
+代码以 MIT 发布，见 [LICENSE](LICENSE)。运行时用到的模型与组件（Qwen3、bge-m3、SenseVoice、
+Paraformer、ffmpeg 等）不随仓库分发，各自许可与归属见 [NOTICE.md](NOTICE.md)。
+语音模型适用 FunASR Model License v1.1，要求保留模型名与作者信息。
 
 ## 测试
 
