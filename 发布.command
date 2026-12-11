@@ -65,7 +65,7 @@ else
 fi
 
 # ---------- 2. 推送 ----------
-step "推送到 $REMOTE/$BRANCH（测试通过后才会推上去）"
+step "推送到 $REMOTE/${BRANCH}（测试通过后才会推上去）"
 echo "pre-push 钩子会先跑一遍测试，通常 1~2 分钟，别关窗口。"
 if ! git push "$REMOTE" "$BRANCH"; then
   warn "推送被拒（远端有新提交），先变基再试一次。"
@@ -103,7 +103,7 @@ PY
   elif ask "本地 ${local_version} 高于 PyPI ${pypi_version}，现在发布 ${tag}？(y/N)" n; then
     git tag "$tag" || die "打 tag 失败"
     git push "$REMOTE" "$tag" || die "推 tag 失败，删掉本地 tag 再试：git tag -d $tag"
-    echo "已推 tag $tag：CI 会在几分钟内发布到 https://pypi.org/project/${PYPI_PACKAGE}/"
+    echo "已推 tag ${tag}：CI 会在几分钟内发布到 https://pypi.org/project/${PYPI_PACKAGE}/"
   else
     echo "跳过发布。以后要发：git push $REMOTE $tag"
   fi
